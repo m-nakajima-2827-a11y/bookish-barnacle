@@ -6,15 +6,14 @@
   ② 販路手数料・出店料（チャネル別）     … 目安 9〜12%
   ③ 専用包材・消耗品費（チャネル別）     … 目安 5〜7%
   【A】販路別手取り額 ＝ ①−②−③          … 目安 81〜86%（手取り率目標：店舗93/KC80/自販機82/Uber58%）
-  ④ 仕込み材料費（一括）＝月初在庫＋仕入−月末在庫 … 目安 23〜27%
+  ④ 仕込み材料費（一括）＝月初在庫＋食材仕入−月末在庫＋仕込み人件費 … 目安 23〜27%
   【B】事業全体の粗利 ＝ A−④              … 目安 55〜60%
   ⑤ 現場稼働・店舗人件費（仕込み除く）    … 目安 22〜26%
-  ⑤' 仕込み人件費（⑤から除外した分）
   ⑥ 店舗家賃・車両・機材費（減価償却含む）… 目安 10〜13%
   ⑦ 水道光熱費・通信費                     … 目安 5〜7%
   ⑧ 広告宣伝費・雑費                       … 目安 2〜4%
   【C】営業利益 ＝ B−（⑤〜⑧）              … 目安 12〜18%
-  参考：FL比率（④＋⑤＋⑤'）45〜53%、実質FL比率（③＋④＋⑤＋⑤'）50〜55%
+  参考：FL比率（④＋⑤）45〜53%、実質FL比率（③＋④＋⑤）50〜55%
 目標値はすべて設定シートで変更できます。
 
 使い方:
@@ -46,10 +45,10 @@ COMMON = "共通"
 IDX_STORE, IDX_KC, IDX_VM, IDX_DL = 0, 1, 2, 3
 
 K2, K3, K4 = "②販路手数料・出店料", "③専用包材・消耗品費", "④仕込み材料費"
-K5, K5B = "⑤現場人件費", "⑤'仕込み人件費"
+K4L, K5 = "④仕込み人件費", "⑤現場人件費"
 K6, K7, K8 = "⑥家賃・車両・機材費", "⑦水道光熱費・通信費", "⑧広告宣伝費・雑費"
-KINDS = [K2, K3, K4, K5, K5B, K6, K7, K8]
-SGA = [K5, K5B, K6, K7, K8]  # 販管費
+KINDS = [K2, K3, K4, K4L, K5, K6, K7, K8]
+SGA = [K5, K6, K7, K8]  # 販管費
 
 # 費目マスタ（費目, 収支区分, 固変, 既定税率, 説明）
 EXPENSE_ITEMS = [
@@ -65,7 +64,7 @@ EXPENSE_ITEMS = [
     ("冷凍・冷蔵加工費", K4, "変動", 0.10, "自販機用クレープの冷凍・冷蔵加工の外注費など"),
     ("現場人件費", K5, "固定", 0.0, "実店舗・キッチンカーの販売・接客の人件費（仕込み時間は除く）"),
     ("法定福利費", K5, "固定", 0.0, "社会保険料の会社負担など"),
-    ("仕込み人件費", K5B, "固定", 0.0, "一括仕込み・自販機用製造・補充の人件費（⑤から除外した分）"),
+    ("仕込み人件費", K4L, "固定", 0.0, "一括仕込み・自販機用製造・補充の人件費（④仕込み材料費に含めて集計）"),
     ("店舗家賃", K6, "固定", 0.10, "店舗家賃・共益費"),
     ("キッチンカー維持費", K6, "固定", 0.10, "車検・整備・車両保険・タイヤ等"),
     ("燃料費", K6, "変動", 0.10, "キッチンカーのガソリン・発電機燃料・ガスボンベ"),
@@ -88,16 +87,15 @@ TARGETS = [
     ("fee", "② 販路手数料・出店料", 0.09, 0.12, "上限以下", ""),
     ("pack", "③ 専用包材・消耗品費", 0.05, 0.07, "上限以下", ""),
     ("take", "【A】販路別手取り額", 0.81, 0.86, "下限以上", ""),
-    ("food", "④ 仕込み材料費", 0.23, 0.27, "上限以下", ""),
+    ("food", "④ 仕込み材料費", 0.23, 0.27, "上限以下", "仕込み人件費を含む"),
     ("gross", "【B】事業全体の粗利", 0.55, 0.60, "下限以上", ""),
     ("labor", "⑤ 現場稼働・店舗人件費", 0.22, 0.26, "上限以下", "仕込み時間を除く"),
-    ("prep", "⑤' 仕込み人件費", 0.0, 0.05, "上限以下", "仮の目安。実績を見て設定してください"),
     ("rent", "⑥ 店舗家賃・車両・機材費", 0.10, 0.13, "上限以下", ""),
     ("util", "⑦ 水道光熱費・通信費", 0.05, 0.07, "上限以下", ""),
     ("ad", "⑧ 広告宣伝費・雑費", 0.02, 0.04, "上限以下", ""),
     ("op", "【C】営業利益", 0.12, 0.18, "下限以上", ""),
-    ("fl", "FL比率（④＋⑤＋⑤'）", 0.45, 0.53, "上限以下", "一般的な飲食店（60%前後）より低い水準"),
-    ("real_fl", "実質FL比率（③＋④＋⑤＋⑤'）", 0.50, 0.55, "上限以下", "包材込み"),
+    ("fl", "FL比率（④＋⑤）", 0.45, 0.53, "上限以下", "一般的な飲食店（60%前後）より低い水準"),
+    ("real_fl", "実質FL比率（③＋④＋⑤）", 0.50, 0.55, "上限以下", "包材込み"),
     ("waste_vm", "自販機 廃棄率", 0.0, 0.05, "上限以下", "廃棄数÷（販売数＋廃棄数）"),
     ("markup", "Uber Eats 価格の上乗せ率", 0.20, 0.30, "範囲内", "店頭・キッチンカー価格に対する上乗せ"),
 ]
@@ -279,7 +277,7 @@ def build_guide(wb, sample):
     rows = [
         ("■ 管理のポイント", ""),
         ("目標①", "チャネル別の収益構造を把握する：販路別手取り額【A】＝売上①−販路手数料・出店料②−専用包材③ をチャネルごとに毎月確認"),
-        ("目標②", "全体で FL比率（④＋⑤＋⑤'）45〜53%、実質FL比率（包材込み）50〜55%以下、営業利益率【C】12〜18% を目指す"),
+        ("目標②", "全体で FL比率（④＋⑤）45〜53%、実質FL比率（包材込み）50〜55%以下、営業利益率【C】12〜18% を目指す"),
         ("チャネル特有の経費", "包材・デリバリー手数料・自販機の場所代・出店料は、経費入力で必ずチャネルを付けて入力（②③の集計に使います）"),
         ("", ""),
         ("■ 基本ルール", ""),
@@ -298,7 +296,7 @@ def build_guide(wb, sample):
         ("6. 売上入力（毎日）", "チャネル・出店場所・商品・販売数・廃棄数を入力。商品別に入れない場合は『売上直接入力』に税込売上を入れても①に集計されます。"),
         ("7. 稼働日報（毎日）", "天候・製造（仕込み）数・仕込み時間・現場時間を入力。仕込み差異と人時生産性（1時間あたり製造個数・粗利）を計算します。"),
         ("8. 経費入力（都度）", "費目・チャネル・税込金額。②③はチャネル必須。出店料・場所代は出店場所も入力。Uber Eatsの手数料は月次明細から。"),
-        ("9. 棚卸（月末）", "仕込み材料（食材）の月末在庫を税抜で入力。④＝月初在庫＋仕入−月末在庫。"),
+        ("9. 棚卸（月末）", "仕込み材料（食材）の月末在庫を税抜で入力。④＝月初在庫＋食材仕入−月末在庫＋仕込み人件費。"),
         ("", ""),
         ("■ 確認する", ""),
         ("月次収支", "①〜【C】の収支表。対売上比率と目標比率を比較し、達成／要改善を表示。"),
@@ -689,13 +687,11 @@ def build_pl(wb):
          "巻紙・容器・袋などチャネル別の包材コスト", None),
         ("take", "【A】販路別手取り額", "A", "sum", "take", "自動計算（売上 − 手数料 − 専用包材）", "key"),
         ("take_rate", "【参考】販路別手取り率", "rate", None, None, "", None),
-        ("food", "④ 仕込み材料費（一括）", None, lambda: f_food(MS, ME), "food",
-         "店舗で一括仕込みした食材原価（月初在庫＋仕入−月末在庫）", None),
+        ("food", "④ 仕込み材料費（一括）", None, lambda: f"{f_food(MS, ME)}+{f_exp(MS, ME, K4L)}", "food",
+         "店舗で一括仕込みした食材原価（月初在庫＋仕入−月末在庫）＋仕込み人件費", None),
         ("gross", "【B】事業全体の粗利", None, "B", "gross", "自動計算（販路別手取り合計 − 仕込み材料費）", "key"),
         ("labor", "⑤ 現場稼働・店舗人件費", None, lambda: f_exp(MS, ME, K5), "labor",
          "店舗・キッチンカーの現場人件費（※仕込み時間は除外）", None),
-        ("prep", "⑤' 仕込み人件費", None, lambda: f_exp(MS, ME, K5B), "prep",
-         "⑤から除外した仕込み・自販機用製造・補充の人件費（【C】の計算に含めます）", None),
         ("rent", "⑥ 店舗家賃・車両・機材費", None, lambda: f"{f_exp(MS, ME, K6)}+{f_dep(MS, ME)}", "rent",
          "店舗家賃・キッチンカー維持費・自販機リース料・減価償却費", None),
         ("util", "⑦ 水道光熱費・通信費", None, lambda: f_exp(MS, ME, K7), "util", "店舗の電気・ガス・水道・ネット代など", None),
@@ -768,26 +764,32 @@ def build_pl(wb):
     r = last + 2
     ws.cell(row=r, column=1, value="■ 参考指標").font = F_BOLD
     extra = [
-        ("fl", "FL比率（④＋⑤＋⑤'）", f"=IFERROR((F{R['food']}+F{R['labor']}+F{R['prep']})/F{R['sales']},0)", "fl",
-         "食材原価＋人件費（仕込み含む）"),
-        ("real_fl", "実質FL比率（③＋④＋⑤＋⑤'）",
-         f"=IFERROR((F{R['pack']}+F{R['food']}+F{R['labor']}+F{R['prep']})/F{R['sales']},0)", "real_fl",
+        ("fl", "FL比率（④＋⑤）", f"=IFERROR((F{R['food']}+F{R['labor']})/F{R['sales']},0)", "fl",
+         "④（食材原価＋仕込み人件費）＋⑤現場人件費"),
+        ("real_fl", "実質FL比率（③＋④＋⑤）",
+         f"=IFERROR((F{R['pack']}+F{R['food']}+F{R['labor']})/F{R['sales']},0)", "real_fl",
          "包材込み。50〜55%以下が目標"),
+        ("food_mat", "④の内訳：食材原価", f"=F{R['food']}-F{r + 4}", None, "月初在庫＋食材仕入−月末在庫"),
+        ("food_lab", "④の内訳：仕込み人件費", f"={f_exp(MS, ME, K4L)}", None, "経費入力の『仕込み人件費』"),
     ]
     for i, (k, label, fml, tk, note) in enumerate(extra):
         rr = r + 1 + i
         PL_ROWS[k] = rr
         sty(ws.cell(row=rr, column=1, value=label), "sub", bold=True)
-        sty(ws.cell(row=rr, column=7, value=fml), "total", FMT_PCT, True)
-        sty(ws.cell(row=rr, column=8, value=target_text(tk)), "calc")
-        sty(ws.cell(row=rr, column=9, value=judge(f"G{rr}", tk)), "calc")
+        if tk:
+            sty(ws.cell(row=rr, column=7, value=fml), "total", FMT_PCT, True)
+            sty(ws.cell(row=rr, column=8, value=target_text(tk)), "calc")
+            sty(ws.cell(row=rr, column=9, value=judge(f"G{rr}", tk)), "calc")
+        else:
+            sty(ws.cell(row=rr, column=6, value=fml), "total", FMT_YEN, True)
+            sty(ws.cell(row=rr, column=7, value=f"=IFERROR(F{rr}/$F${R['sales']},0)"), "calc", FMT_PCT)
         ws.cell(row=rr, column=10, value=note).font = F_NOTE
     rr = r + 1 + len(extra)
     # 損益分岐点・必要売上
-    var_ = (f"F{R['fee']}+F{R['pack']}+F{R['food']}+{f_exp(MS, ME, K5, fv='変動')}+{f_exp(MS, ME, K5B, fv='変動')}"
+    var_ = (f"F{R['fee']}+F{R['pack']}+F{PL_ROWS['food_mat']}+{f_exp(MS, ME, K4L, fv='変動')}+{f_exp(MS, ME, K5, fv='変動')}"
             f"+{f_exp(MS, ME, K6, fv='変動')}+{f_exp(MS, ME, K7, fv='変動')}+{f_exp(MS, ME, K8, fv='変動')}")
     calc_rows = [
-        ("var", "変動費（②③④＋変動の販管費）", f"={var_}", FMT_YEN, "費目マスタの固変区分＝変動"),
+        ("var", "変動費（②③・④食材原価＋変動の人件費・販管費）", f"={var_}", FMT_YEN, "費目マスタの固変区分＝変動"),
         ("fixed", "固定費", f"=F{R['sales']}-F{rr}-F{R['op']}", FMT_YEN, "売上−変動費−営業利益"),
         ("bep", "損益分岐点売上（月）", f'=IFERROR(F{rr + 1}/(1-F{rr}/F{R["sales"]}),"-")', FMT_YEN, "固定費÷限界利益率"),
         ("safety", "安全余裕率", f'=IFERROR((F{R["sales"]}-F{rr + 2})/F{R["sales"]},"-")', FMT_PCT, "売上があと何%減ると赤字か"),
@@ -796,10 +798,10 @@ def build_pl(wb):
          "固定費÷（限界利益率−目標営業利益率）"),
         ("need_amt", "目標営業利益（設定）に必要な売上（月）",
          f'=IFERROR((F{rr + 1}+{q(S_SET)}{SET_TARGET})/(1-F{rr}/F{R["sales"]}),"-")', FMT_YEN, ""),
-        ("gap", "原価差異（④実際 − 理論材料費）", f"=F{R['food']}-{f_sales('O', MS, ME)}", FMT_YEN,
+        ("gap", "原価差異（④食材原価 − 理論材料費）", f"=F{PL_ROWS['food_mat']}-{f_sales('O', MS, ME)}", FMT_YEN,
          "プラスが大きい＝廃棄・盛りすぎ・まかない・記録漏れ・仕入値上がり"),
         ("check", "入力チェック（0なら正常）",
-         (f"={f_exp(MS, ME)}-(F{R['fee']}+F{R['pack']}+{f_exp(MS, ME, K4)}+F{R['labor']}+F{R['prep']}"
+         (f"={f_exp(MS, ME)}-(F{R['fee']}+F{R['pack']}+F{R['food']}-F{PL_ROWS['food_mat']}+{f_exp(MS, ME, K4)}+F{R['labor']}"
           f"+F{R['rent']}-{f_dep(MS, ME)}+F{R['util']}+F{R['ad']})"), FMT_YEN,
          "0以外＝費目未登録、または②③のチャネル未指定の経費があります（経費入力のチェック列を確認）"),
     ]
@@ -880,7 +882,7 @@ def build_channel(wb):
     put("theory", "理論材料費（レシピ×販売数）", lambda c, i: f_sales("O", MS, ME, f"{c}$5"))
     put("food_alloc", "④ 仕込み材料費の按分",
         lambda c, i: f'IFERROR({q(S_PL)}$F${PL["food"]}*{c}{R["theory"]}/$F${R["theory"]},0)',
-        note="④実績を理論材料費の比率で按分")
+        note="④実績（仕込み人件費を含む）を理論材料費の比率で按分")
     put("ch_gross", "推定粗利（A−④按分）", lambda c, i: f"{c}{R['take']}-{c}{R['food_alloc']}", kind="total")
     put("ch_gross_rate", "推定粗利率", lambda c, i: f'IFERROR({c}{R["ch_gross"]}/{c}{R["sales"]},"-")',
         total=lambda r: f'IFERROR(F{R["ch_gross"]}/F{R["sales"]},"-")', fmt=FMT_PCT,
@@ -890,7 +892,7 @@ def build_channel(wb):
         parts = [f_exp(MS, ME, k, f"{c}$5") for k in SGA] + [f_dep(MS, ME, f"{c}$5")]
         return "+".join(parts)
     put("sga_direct", "販管費（⑤〜⑧のチャネル直接分）", direct, note="経費入力でチャネルを指定した⑤〜⑧＋チャネルの設備償却")
-    sga_total = "+".join(f"{q(S_PL)}$F${PL[k]}" for k in ("labor", "prep", "rent", "util", "ad"))
+    sga_total = "+".join(f"{q(S_PL)}$F${PL[k]}" for k in ("labor", "rent", "util", "ad"))
     put("sga_alloc", "販管費（共通分の按分）",
         lambda c, i: f'IFERROR(({sga_total}-$F${R["sga_direct"]})*{c}{R["sales"]}/$F${R["sales"]},0)', note="売上比で按分")
     put("ch_op", "推定営業利益", lambda c, i: f"{c}{R['ch_gross']}-{c}{R['sga_direct']}-{c}{R['sga_alloc']}", kind="total",
@@ -1002,7 +1004,7 @@ def build_yearly(wb):
     ws = wb.create_sheet(S_YR)
     title(ws, "年間推移", "事業年度12か月の①〜【C】と対売上比率。比率が目標から外れた月は赤（費用は上限超、A・B・Cは下限未満）。")
     items = [("sales", "①売上高"), ("fee", "②手数料"), ("pack", "③包材"), ("take", "【A】手取り"), ("food", "④材料費"),
-             ("gross", "【B】粗利"), ("labor", "⑤現場人件費"), ("prep", "⑤'仕込み人件費"), ("rent", "⑥家賃・車両・機材"),
+             ("gross", "【B】粗利"), ("labor", "⑤現場人件費"), ("rent", "⑥家賃・車両・機材"),
              ("util", "⑦光熱・通信"), ("ad", "⑧広告・雑費"), ("op", "【C】営業利益")]
     rates = [("fee", "fee"), ("pack", "pack"), ("take", "take"), ("food", "food"), ("gross", "gross"), ("labor", "labor"),
              ("rent", "rent"), ("util", "util"), ("ad", "ad"), ("op", "op"), ("fl", "fl"), ("real_fl", "real_fl")]
@@ -1025,8 +1027,8 @@ def build_yearly(wb):
         ms, me = f"DATE(YEAR($A{r}),MONTH($A{r}),1)", f"EOMONTH($A{r},0)"
         v = {
             "sales": f_sales("N", ms, me), "fee": f_exp(ms, me, K2), "pack": f_exp(ms, me, K3),
-            "take": f"{L(C['sales'])}{r}-{L(C['fee'])}{r}-{L(C['pack'])}{r}", "food": f_food(ms, me),
-            "gross": f"{L(C['take'])}{r}-{L(C['food'])}{r}", "labor": f_exp(ms, me, K5), "prep": f_exp(ms, me, K5B),
+            "take": f"{L(C['sales'])}{r}-{L(C['fee'])}{r}-{L(C['pack'])}{r}", "food": f"{f_food(ms, me)}+{f_exp(ms, me, K4L)}",
+            "gross": f"{L(C['take'])}{r}-{L(C['food'])}{r}", "labor": f_exp(ms, me, K5),
             "rent": f"{f_exp(ms, me, K6)}+{f_dep(ms, me)}", "util": f_exp(ms, me, K7), "ad": f_exp(ms, me, K8),
             "op": f"{L(C['gross'])}{r}-SUM({L(C['labor'])}{r}:{L(C['ad'])}{r})",
         }
@@ -1035,9 +1037,9 @@ def build_yearly(wb):
         s = f"{L(C['sales'])}{r}"
         for key, _t in rates:
             if key == "fl":
-                num = f"({L(C['food'])}{r}+{L(C['labor'])}{r}+{L(C['prep'])}{r})"
+                num = f"({L(C['food'])}{r}+{L(C['labor'])}{r})"
             elif key == "real_fl":
-                num = f"({L(C['pack'])}{r}+{L(C['food'])}{r}+{L(C['labor'])}{r}+{L(C['prep'])}{r})"
+                num = f"({L(C['pack'])}{r}+{L(C['food'])}{r}+{L(C['labor'])}{r})"
             else:
                 num = f"{L(C[key])}{r}"
             ws.cell(row=r, column=RC[key], value=f'=IFERROR({num}/{s},"-")')
@@ -1057,9 +1059,9 @@ def build_yearly(wb):
     s = f"{L(C['sales'])}{tr}"
     for key, _t in rates:
         if key == "fl":
-            num = f"({L(C['food'])}{tr}+{L(C['labor'])}{tr}+{L(C['prep'])}{tr})"
+            num = f"({L(C['food'])}{tr}+{L(C['labor'])}{tr})"
         elif key == "real_fl":
-            num = f"({L(C['pack'])}{tr}+{L(C['food'])}{tr}+{L(C['labor'])}{tr}+{L(C['prep'])}{tr})"
+            num = f"({L(C['pack'])}{tr}+{L(C['food'])}{tr}+{L(C['labor'])}{tr})"
         else:
             num = f"{L(C[key])}{tr}"
         ws.cell(row=tr, column=RC[key], value=f'=IFERROR({num}/{s},"-")')
@@ -1197,7 +1199,7 @@ def build_simulation(wb, sample):
             sty(ws.cell(row=r0 + i, column=2 + j, value=vals[j] if sample else None), "input", fmt)
     P, Qd, D, FR, PK, FD = (r0 + i for i in range(6))
     s0 = r0 + len(ins)
-    sga_in = [("⑤ 現場人件費（月）", 330000), ("⑤' 仕込み人件費（月）", 60000), ("⑥ 家賃・車両・機材費（月）", 230000),
+    sga_in = [("④ 仕込み人件費（月・④に加算）", 60000), ("⑤ 現場人件費（月）", 330000), ("⑥ 家賃・車両・機材費（月）", 230000),
               ("⑦ 水道光熱費・通信費（月）", 75000), ("⑧ 広告宣伝費・雑費（月）", 50000)]
     for i, (label, v) in enumerate(sga_in):
         sty(ws.cell(row=s0 + i, column=1, value=label), "sub", bold=True)
@@ -1209,7 +1211,7 @@ def build_simulation(wb, sample):
            ("fee", "② 販路手数料・出店料", lambda c: f"=N({c}{FR})*{c}{o}", "fee"),
            ("pack", "③ 専用包材・消耗品費", lambda c: f"=N({c}{PK})*N({c}{Qd})*N({c}{D})", "pack"),
            ("take", "【A】販路別手取り額", lambda c: f"={c}{o}-{c}{o + 1}-{c}{o + 2}", "take"),
-           ("food", "④ 仕込み材料費", lambda c: f"=N({c}{FD})*N({c}{Qd})*N({c}{D})", "food"),
+           ("food", "④ 仕込み材料費（材料＋仕込み人件費）", lambda c: f"=N({c}{FD})*N({c}{Qd})*N({c}{D})", "food"),
            ("gross", "【B】事業全体の粗利", None, "gross"),
            ("sga", "販管費（⑤〜⑧）", None, None),
            ("op", "【C】営業利益", None, "op")]
@@ -1222,7 +1224,9 @@ def build_simulation(wb, sample):
         if k == "gross":
             tv = f"=F{o + 3}-F{o + 4}"
         elif k == "sga":
-            tv = f"=SUM(F{s0}:F{s0 + len(sga_in) - 1})"
+            tv = f"=SUM(F{s0 + 1}:F{s0 + len(sga_in) - 1})"
+        elif k == "food":
+            tv = f"=SUM(B{r}:E{r})+N(F{s0})"
         elif k == "op":
             tv = f"=F{o + 5}-F{o + 6}"
         else:
@@ -1232,8 +1236,8 @@ def build_simulation(wb, sample):
         sty(ws.cell(row=r, column=8, value=target_text(tk) if tk else "-"), "calc")
         sty(ws.cell(row=r, column=9, value=judge(f"G{r}", tk) if tk else "-"), "calc")
     rr = o + len(out)
-    sty(ws.cell(row=rr, column=1, value="実質FL比率（③＋④＋⑤＋⑤'）"), "sub", bold=True)
-    sty(ws.cell(row=rr, column=7, value=f"=IFERROR((F{o + 2}+F{o + 4}+F{s0}+F{s0 + 1})/F{o},0)"), "total", FMT_PCT, True)
+    sty(ws.cell(row=rr, column=1, value="実質FL比率（③＋④＋⑤）"), "sub", bold=True)
+    sty(ws.cell(row=rr, column=7, value=f"=IFERROR((F{o + 2}+F{o + 4}+F{s0 + 1})/F{o},0)"), "total", FMT_PCT, True)
     sty(ws.cell(row=rr, column=8, value=target_text("real_fl")), "calc")
     sty(ws.cell(row=rr, column=9, value=judge(f"G{rr}", "real_fl")), "calc")
     sty(ws.cell(row=rr + 1, column=1, value="チャネル別 手取り率"), "sub", bold=True)

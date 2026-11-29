@@ -86,13 +86,13 @@ def main():
         if label.startswith(("①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "【")):
             f = pct if "率" in label else yen
             out.append(f"| {label} | " + " | ".join(f(x) for x in v[:5]) + f" | {pct(v[5])} | {pct(v[6])} | {v[7] or '-'} |")
-    for label in ("FL比率（④＋⑤＋⑤'）", "実質FL比率（③＋④＋⑤＋⑤'）"):
+    for label in ("FL比率（④＋⑤）", "実質FL比率（③＋④＋⑤）"):
         if label in P:
             v = P[label]
             out.append(f"| {label} | - | - | - | - | - | {pct(v[5])} | {v[6]} | {v[7]} |")
     out += ["", "| 指標 | 値 |", "|---|---:|"]
     for label in ("損益分岐点売上（月）", "安全余裕率", "営業利益率の目標下限に必要な売上（月）", "目標営業利益（設定）に必要な売上（月）",
-                  "原価差異（④実際 − 理論材料費）", "入力チェック（0なら正常）"):
+                  "原価差異（④食材原価 − 理論材料費）", "入力チェック（0なら正常）"):
         if label in P:
             v = P[label][4]
             out.append(f"| {label} | {pct(v) if '率' in label and '売上' not in label else yen(v)} |")
