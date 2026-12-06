@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """くるっとドルチェ 商品原価管理表の生成スクリプト
-使い方: python build.py <出力先.xlsx>
+使い方: python build.py <出力先.xlsx> && python embed_values.py <出力先.xlsx>
+（embed_values.py で関数の計算結果を埋め込み、再計算しないアプリでも値が見えるようにする）
 """
 import sys
 import datetime
