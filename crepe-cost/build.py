@@ -100,7 +100,7 @@ guide = [
     "・材料費（食材） … 商品の材料。食材原価率の計算対象。業者からの仕入送料（1回1,800円）も材料費に含める",
     "・資材費①包装 … 包装紙・容器・蓋・ストロー・カップ・持ち帰り袋・自販機用包装袋・シール・フォーク・デリバリーパック",
     "・資材費②消耗品 … 手袋・消毒液・ハイター・キッチンペーパー・タオル・ラップ・アルミホイル・ゴミ袋・マスク・テープ・印刷用紙・インク・自販機メニュー表",
-    "・設備費 … 店舗家賃・水道光熱費・ガソリン（キッチンカー・発電機）・発電機・自販機などの設備",
+    "・設備費 … 店舗家賃・水道光熱費・ガソリン（キッチンカー・発電機）・発電機の減価償却費（購入）・自販機などの設備",
     "・包装資材は商品1個あたりの資材費として商品管理表に表示し、消耗品は商品に配分せず月額で管理します",
     "",
     "■ 計算ルール",
@@ -361,7 +361,11 @@ for i, (name, amt, st, memo) in enumerate(FACILITY, 1):
     put(wg, r, 1, i)
     put(wg, r, 2, name)
     put(wg, r, 3, st)
-    put(wg, r, 4, amt, INPUT, "#,##0")
+    if amt == "DEPR":
+        depr_target = r
+        put(wg, r, 4, None, CALC, "#,##0")
+    else:
+        put(wg, r, 4, amt, INPUT, "#,##0")
     put(wg, r, 8, memo)
     r += 1
 for i in range(2):
@@ -376,7 +380,20 @@ put(wg, r, 4, f"=SUM(D{fs}:D{r - 1})", SUB, "#,##0", bold=True)
 FAC_TOTAL = r
 r += 2
 
-section("■ 仕入送料（材料費に含める付随費用）")
+section("■ 設備の減価償却（購入した設備）")
+header(wg, r, ["No", "設備名", "購入日", "取得価額(円)", "耐用年数(年)", "月額(円)", "", "備考"], [8, 34, 14, 12, 13, 12, 7, 14])
+r += 1
+put(wg, r, 1, 1)
+put(wg, r, 2, "発電機")
+put(wg, r, 3, None, INPUT, "yyyy/mm/dd")
+put(wg, r, 4, None, INPUT, "#,##0")
+put(wg, r, 5, None, INPUT, "0")
+put(wg, r, 6, f"=IFERROR(D{r}/E{r}/12,0)", CALC, "#,##0")
+put(wg, r, 8, "取得価額と耐用年数は税理士に確認して入力（10万円未満などは購入時に一括で経費にできる場合あり）")
+wg.cell(row=depr_target, column=4, value=f"=F{r}")
+r += 2
+
+section("■ 仕入送料（材料費として計上）")
 put(wg, r, 2, "1回あたり送料(円)")
 put(wg, r, 4, SHIPPING_PER_ORDER, INPUT, "#,##0")
 r += 1
@@ -385,7 +402,7 @@ put(wg, r, 4, None, INPUT, "0")
 r += 1
 put(wg, r, 2, "仕入送料 月額", SUB, bold=True)
 put(wg, r, 4, f"=D{r - 2}*N(D{r - 1})", SUB, "#,##0", bold=True)
-put(wg, r, 8, "会計上は材料の仕入額に含めるのが一般的（税理士に確認）")
+put(wg, r, 8, "材料費として計上（月次収支の材料費に加算）")
 SHIP_TOTAL = r
 r += 2
 
