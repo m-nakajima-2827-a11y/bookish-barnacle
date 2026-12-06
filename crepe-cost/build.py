@@ -73,7 +73,7 @@ settings = [
     ("1バッチで焼ける枚数：通常クレープ", BATTER_SHEETS_REGULAR, "0"),
     ("1バッチで焼ける枚数：クレープロール（自販機）", BATTER_SHEETS_ROLL, "0"),
     ("年度の開始月（全体サマリーの1列目の月）", datetime.date(2026, 12, 1), "yyyy/mm"),
-    ("Uber Eats 手数料率（契約の料率を入力）", None, "0.0%"),
+    ("Uber Eats 手数料率（契約が変わったらこのセルを変更）", 0.35, "0.0%"),
 ]
 for i, (k, v, f) in enumerate(settings, 5):
     put(ws0, i, 1, k)
