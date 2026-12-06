@@ -1,0 +1,13 @@
+{
+  "name": "bookish-barnacle-plugins",
+  "owner": {
+    "name": "bookish-barnacle"
+  },
+  "plugins": [
+    {
+      "name": "rfp-generic",
+      "source": "./plugins/rfp-generic",
+      "description": "RFP（提案依頼書）汎用プラグイン：ヒアリング → 特化型RFP文面 → 連動型ベンダー評価シート → Googleドキュメント／スプレッドシート出力"
+    }
+  ]
+}

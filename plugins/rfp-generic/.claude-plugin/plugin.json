@@ -1,0 +1,9 @@
+{
+  "name": "rfp-generic",
+  "version": "1.0.0",
+  "description": "RFP（提案依頼書）汎用プラグイン。RFI/RFP/RFQの使い分け判定、5つのコア変数のヒアリング、案件カテゴリ別（Web制作・システム/AI導入・BPO）の特化型RFP文面生成、重視条件に連動したベンダー評価シート（100点満点）の作成、GoogleドキュメントとGoogleスプレッドシートへの出力までを行う。",
+  "author": {
+    "name": "bookish-barnacle"
+  },
+  "keywords": ["RFP", "RFI", "RFQ", "提案依頼書", "ベンダー選定", "評価シート", "調達"]
+}
