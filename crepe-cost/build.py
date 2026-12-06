@@ -72,7 +72,7 @@ settings = [
     ("生地 1バッチの量（g）", BATTER_BATCH_G, "#,##0"),
     ("1バッチで焼ける枚数：通常クレープ", BATTER_SHEETS_REGULAR, "0"),
     ("1バッチで焼ける枚数：クレープロール（自販機）", BATTER_SHEETS_ROLL, "0"),
-    ("年度の開始月（全体サマリーの1列目の月）", datetime.date(2026, 12, 1), "yyyy/mm"),
+    ("年度の開始月（全体サマリーの1列目の月）", datetime.date(2026, 1, 1), "yyyy/mm"),
     ("Uber Eats 手数料率（契約が変わったらこのセルを変更）", 0.35, "0.0%"),
 ]
 for i, (k, v, f) in enumerate(settings, 5):
@@ -95,7 +95,7 @@ put(ws0, 17, 2, f'=COUNTIF(材料マスタ!K5:K{4 + n_all},"想定")+COUNTIF(材
 guide = [
     "■ シート構成（左から）",
     "1. 全体サマリー … 対象月のKPI、月次売上管理表（売上・仕入・粗利・利益率）、仕入全体一覧表（区分別・品目別）",
-    "2. 月次売上実績 … 全商品 × 販路（店舗・キッチンカー・宅配（Uber Eats）・自動販売機）の数量・売上・理論原価・粗利",
+    "2. 年間売上実績 … 2026年1月〜12月の 目標計画・売上合計・仕入合計・利益合計・利益率・計画差異の一覧とグラフ",
     "3. 売上入力 … 日々の販売実績を入力（日付・販路・商品コード・数量）",
     "4. 仕入入力 … 材料・資材・設備費の支払いを入力（品目コード・数量、またはコードなしで品名・区分・金額）",
     "5. 商品管理表 … キッチンカー価格・店舗価格それぞれの食材原価率、判定、資材費、粗利",
@@ -105,10 +105,12 @@ guide = [
     "9. 仕込みレシピ … 紅茶生地（1バッチ）・ホイップ・ティラミスクリームの配合と原価",
     "10. 資材費・設備費（月次） … 毎月定額の設備費（家賃・水道の月割り・減価償却）と資材使用量の目安",
     "11. カテゴリ集計 … カテゴリ別の平均原価率",
+    "13〜24. 2026年1月〜2026年12月（右端） … 月ごとの全商品 × 販路（店舗・キッチンカー・宅配（Uber Eats）・自動販売機）の数量・売上・理論原価・粗利と、その月の合計数字",
+    "  ※ 翌年は月別シートのB3（対象月）とシート名、設定シートの年度開始月を変更して使います",
     "",
     "■ データの流れ（すべて関数で連動）",
     "材料マスタ → 仕込みレシピ・材料明細 → 商品管理表（1個原価）→ 販路別価格",
-    "売上入力（数量×単価、理論原価）→ 月次売上実績 → 全体サマリー",
+    "売上入力（数量×単価、理論原価）→ 全体サマリー・月別シート（2026年1月〜12月）→ 年間売上実績",
     "仕入入力（区分別の実績）＋ 資材費・設備費（毎月定額）→ 全体サマリー",
     "",
     "■ 費用の仕分けルール",
@@ -127,9 +129,10 @@ guide = [
     "■ 毎日・毎月の運用",
     "① 毎日：「売上入力」に販売実績を入力（セット・値引き・宅配は実売単価も入力）",
     "② 仕入のたび：「仕入入力」に入力（送料は区分＝仕入送料、電気・ガス・ガソリンは区分＝設備費）",
-    "③ 月末：「全体サマリー」のB4で対象月を選び、KPI・月次売上実績を確認。人件費・その他の行に金額を入力",
+    "③ 月末：「全体サマリー」の人件費・その他の行に金額を入力し、右端の月別シート（例：2026年1月）と「年間売上実績」を確認",
+    "　 年初・月初に「年間売上実績」の目標売上・目標利益（黄色）へ計画を入力すると計画差異が出ます",
     "④ 仕入価格が変わったら「材料マスタ」の黄色セルを更新し、価格の状態を「確定」にする",
-    "⑤「商品管理表」「月次売上実績」の原価率が上限を超えた商品は、使用量・仕入先・価格を見直す",
+    "⑤「商品管理表」・月別シートの原価率が上限を超えた商品は、使用量・仕入先・価格を見直す",
     "※ 家賃・水道（月割り）・減価償却は自動計上されるため、仕入入力には入れないでください",
     "※ 実際の材料費率と理論原価率の差（原価差異）は、廃棄・試作・在庫の増減・盛りすぎで生じます",
     "",
@@ -550,7 +553,7 @@ title(wsum, "くるっとドルチェ 全体サマリー（月次の売上・仕
 wsum.column_dimensions["A"].width = 34
 for i in range(2, 16):
     wsum.column_dimensions[wsum.cell(row=1, column=i).column_letter].width = 12
-put(wsum, 4, 1, "対象月（KPIと月次売上実績に反映）", SUB, bold=True)
+put(wsum, 4, 1, "対象月（KPIに反映）", SUB, bold=True)
 put(wsum, 4, 2, f"={FY_START}", INPUT, "yyyy/mm")
 put(wsum, 4, 4, "年度の開始月", SUB, bold=True)
 put(wsum, 4, 5, f"={FY_START}", CALC, "yyyy/mm")
@@ -742,90 +745,209 @@ put(wsum, r, 8, f"=SUM(H{istart}:H{r - 1})", SUB, "#,##0", bold=True)
 put(wsum, r, 9, f"=SUM(I{istart}:I{r - 1})", SUB, "#,##0", bold=True)
 wsum.freeze_panes = "B5"
 
-# ======================= 月次売上実績
-wms = wb.create_sheet("月次売上実績")
-title(wms, "月次売上実績（全商品 × 販路）", "対象月は「全体サマリー」のB4と連動（ここで上書きも可）。数量・売上は「売上入力」から自動集計。")
-put(wms, 3, 1, "対象月", SUB, bold=True)
-put(wms, 3, 2, f"={TARGET}", INPUT, "yyyy/mm")
-MS_T = "$B$3"
-cols = ["商品コード", "カテゴリ", "商品名", "1個あたり\n食材原価(円)"]
-for ch in CHANNELS:
-    cols += [f"{ch}\n数量", f"{ch}\n売上(円)"]
-cols += ["合計数量", "合計売上(円)", "売上構成比", "理論食材原価(円)", "粗利(円)\n売上−理論原価", "原価率"]
-header(wms, 5, cols, [10, 15, 24, 11] + [9, 11] * 4 + [9, 12, 9, 12, 12, 9])
-date_cond = f'{SI("A")},">="&{MS_T},{SI("A")},"<"&EDATE({MS_T},1)'
-TOT = 6
-r = 7
-pstart = r
-for i in range(len(PRODUCTS)):
-    pr = 5 + i
-    put(wms, r, 1, f"=商品管理表!B{pr}", CALC)
-    put(wms, r, 2, f"=商品管理表!C{pr}", CALC)
-    put(wms, r, 3, f"=商品管理表!D{pr}", CALC)
-    put(wms, r, 4, f"=商品管理表!G{pr}", CALC, "#,##0.0")
-    for k, ch in enumerate(CHANNELS):
-        cq, cs = 5 + 2 * k, 6 + 2 * k
-        put(wms, r, cq, f'=SUMIFS({SI("D")},{SI("C")},$A{r},{SI("B")},"{ch}",{date_cond})', CALC, "#,##0")
-        put(wms, r, cs, f'=SUMIFS({SI("H")},{SI("C")},$A{r},{SI("B")},"{ch}",{date_cond})', CALC, "#,##0")
-    put(wms, r, 13, f"=E{r}+G{r}+I{r}+K{r}", CALC, "#,##0")
-    put(wms, r, 14, f"=F{r}+H{r}+J{r}+L{r}", CALC, "#,##0", bold=True)
-    put(wms, r, 15, f'=IF($N${TOT}=0,"",N{r}/$N${TOT})', CALC, "0.0%")
-    put(wms, r, 16, f'=SUMIFS({SI("I")},{SI("C")},$A{r},{date_cond})', CALC, "#,##0")
-    put(wms, r, 17, f"=N{r}-P{r}", CALC, "#,##0")
-    put(wms, r, 18, f'=IF(N{r}=0,"",P{r}/N{r})', CALC, "0.0%")
-    r += 1
-pend = r - 1
-put(wms, TOT, 1, "合計", SUB, bold=True)
-put(wms, TOT, 2, None, SUB)
-put(wms, TOT, 3, "（全商品）", SUB)
-put(wms, TOT, 4, None, SUB)
-for j in range(5, 19):
-    L = wms.cell(row=1, column=j).column_letter
-    if j == 15:
-        put(wms, TOT, j, f'=IF(N{TOT}=0,"",1)', SUB, "0.0%", bold=True)
-    elif j == 18:
-        put(wms, TOT, j, f'=IF(N{TOT}=0,"",P{TOT}/N{TOT})', SUB, "0.0%", bold=True)
-    else:
-        put(wms, TOT, j, f"=SUM({L}{pstart}:{L}{pend})", SUB, "#,##0", bold=True)
-wms.conditional_formatting.add(f"R{pstart}:R{pend}", FormulaRule(formula=[f'AND(ISNUMBER(R{pstart}),R{pstart}>{HI})'], fill=NG))
-# 照合とカテゴリ別
-r = pend + 2
-put(wms, r, 3, "売上入力の当月合計（照合用）", SUB, bold=True)
-put(wms, r, 14, f'=SUMIFS({SI("H")},{date_cond})', SUB, "#,##0", bold=True)
-r += 1
-put(wms, r, 3, "差額（0でなければ入力ミスあり）", SUB, bold=True)
-put(wms, r, 14, f"=N{r - 1}-N{TOT}", SUB, "#,##0", bold=True)
-wms.conditional_formatting.add(f"N{r}", FormulaRule(formula=[f'N{r}<>0'], fill=NG))
-r += 2
-c = wms.cell(row=r, column=1, value="■ カテゴリ別")
-c.font = Font(name=FONT, bold=True, size=12, color="8B4A5C")
-r += 1
-for j, h in enumerate(["カテゴリ", "", "", ""] + [None] * 8 + ["合計数量", "合計売上(円)", "売上構成比", "理論食材原価(円)", "粗利(円)", "原価率"], 1):
-    pass
-for j in range(1, 19):
-    src = wms.cell(row=5, column=j).value
-    put(wms, r, j, "カテゴリ" if j == 1 else (None if j in (2, 3, 4) else src), HEAD, bold=True)
-    wms.cell(row=r, column=j).font = Font(name=FONT, bold=True, color="FFFFFF")
-    wms.cell(row=r, column=j).alignment = Alignment(horizontal="center", wrap_text=True)
-wms.row_dimensions[r].height = 30
-r += 1
-seen = []
-for p in PRODUCTS:
-    if p[1] not in seen:
-        seen.append(p[1])
-for cat in seen:
-    put(wms, r, 1, cat)
-    for j in list(range(5, 15)) + [16, 17]:
+# ======================= 月次売上実績（2026年1月〜12月：月ごとのシート）
+YEAR = 2026
+MONTH_SHEETS = []
+
+
+def summary_val(key, month_ref):
+    return (f"IFERROR(INDEX('全体サマリー'!$B${ROW[key]}:$M${ROW[key]},"
+            f"MATCH({month_ref},'全体サマリー'!$B${MT}:$M${MT},0)),0)")
+
+
+for m in range(1, 13):
+    sname = f"{YEAR}年{m}月"
+    MONTH_SHEETS.append(sname)
+    wms = wb.create_sheet(sname)
+    title(wms, f"月次売上実績　{YEAR}年{m}月（全商品 × 販路）",
+          "数量・売上は「売上入力」、仕入・経費は「仕入入力」「全体サマリー」から自動集計。B3の月を変えると集計月が変わります。")
+    put(wms, 3, 1, "対象月", SUB, bold=True)
+    put(wms, 3, 2, datetime.date(YEAR, m, 1), INPUT, "yyyy/mm")
+    MS_T = "$B$3"
+    # --- 月の合計（年間売上実績が参照）
+    kp = ["売上合計", "仕入合計\n（材料費）", "粗利", "粗利率", "その他経費\n（手数料・資材・設備・人件費）",
+          "利益合計\n（営業利益）", "利益率"]
+    for k, lab in enumerate(kp):
+        cc = wms.cell(row=3, column=4 + k * 2)
+        put(wms, 3, 4 + k * 2, lab, HEAD, bold=True)
+        put(wms, 3, 5 + k * 2, None, HEAD)
+        wms.merge_cells(start_row=3, start_column=4 + k * 2, end_row=3, end_column=5 + k * 2)
+        cc.font = Font(name=FONT, bold=True, color="FFFFFF", size=9)
+        cc.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    wms.row_dimensions[3].height = 32
+    TOT = 7
+    vals = [f"=N{TOT}",
+            "=" + summary_val("buy", MS_T),
+            "=D4-F4",
+            '=IF(D4=0,"",H4/D4)',
+            "=" + summary_val("gp", MS_T) + "-" + summary_val("op", MS_T),
+            "=H4-L4",
+            '=IF(D4=0,"",N4/D4)']
+    for k, v in enumerate(vals):
+        fmt = "0.0%" if k in (3, 6) else "#,##0"
+        put(wms, 4, 4 + k * 2, v, SUB, fmt, bold=True)
+        put(wms, 4, 5 + k * 2, None, SUB)
+        wms.merge_cells(start_row=4, start_column=4 + k * 2, end_row=4, end_column=5 + k * 2)
+    # --- 商品 × 販路
+    cols = ["商品コード", "カテゴリ", "商品名", "1個あたり\n食材原価(円)"]
+    for ch in CHANNELS:
+        cols += [f"{ch}\n数量", f"{ch}\n売上(円)"]
+    cols += ["合計数量", "合計売上(円)", "売上構成比", "理論食材原価(円)", "粗利(円)\n売上−理論原価", "原価率"]
+    header(wms, 6, cols, [10, 15, 24, 11] + [9, 11] * 4 + [9, 12, 9, 12, 12, 9])
+    date_cond = f'{SI("A")},">="&{MS_T},{SI("A")},"<"&EDATE({MS_T},1)'
+    r = TOT + 1
+    pstart = r
+    for i in range(len(PRODUCTS)):
+        pr = 5 + i
+        put(wms, r, 1, f"=商品管理表!B{pr}", CALC)
+        put(wms, r, 2, f"=商品管理表!C{pr}", CALC)
+        put(wms, r, 3, f"=商品管理表!D{pr}", CALC)
+        put(wms, r, 4, f"=商品管理表!G{pr}", CALC, "#,##0.0")
+        for k, ch in enumerate(CHANNELS):
+            cq, cs = 5 + 2 * k, 6 + 2 * k
+            put(wms, r, cq, f'=SUMIFS({SI("D")},{SI("C")},$A{r},{SI("B")},"{ch}",{date_cond})', CALC, "#,##0")
+            put(wms, r, cs, f'=SUMIFS({SI("H")},{SI("C")},$A{r},{SI("B")},"{ch}",{date_cond})', CALC, "#,##0")
+        put(wms, r, 13, f"=E{r}+G{r}+I{r}+K{r}", CALC, "#,##0")
+        put(wms, r, 14, f"=F{r}+H{r}+J{r}+L{r}", CALC, "#,##0", bold=True)
+        put(wms, r, 15, f'=IF($N${TOT}=0,"",N{r}/$N${TOT})', CALC, "0.0%")
+        put(wms, r, 16, f'=SUMIFS({SI("I")},{SI("C")},$A{r},{date_cond})', CALC, "#,##0")
+        put(wms, r, 17, f"=N{r}-P{r}", CALC, "#,##0")
+        put(wms, r, 18, f'=IF(N{r}=0,"",P{r}/N{r})', CALC, "0.0%")
+        r += 1
+    pend = r - 1
+    put(wms, TOT, 1, "合計", SUB, bold=True)
+    for j in (2, 4):
+        put(wms, TOT, j, None, SUB)
+    put(wms, TOT, 3, "（全商品）", SUB)
+    for j in range(5, 19):
         L = wms.cell(row=1, column=j).column_letter
-        put(wms, r, j, f"=SUMIFS({L}${pstart}:{L}${pend},$B${pstart}:$B${pend},$A{r})", CALC, "#,##0")
-    put(wms, r, 15, f'=IF($N${TOT}=0,"",N{r}/$N${TOT})', CALC, "0.0%")
-    put(wms, r, 18, f'=IF(N{r}=0,"",P{r}/N{r})', CALC, "0.0%")
+        if j == 15:
+            put(wms, TOT, j, f'=IF(N{TOT}=0,"",1)', SUB, "0.0%", bold=True)
+        elif j == 18:
+            put(wms, TOT, j, f'=IF(N{TOT}=0,"",P{TOT}/N{TOT})', SUB, "0.0%", bold=True)
+        else:
+            put(wms, TOT, j, f"=SUM({L}{pstart}:{L}{pend})", SUB, "#,##0", bold=True)
+    wms.conditional_formatting.add(f"R{pstart}:R{pend}",
+                                   FormulaRule(formula=[f'AND(ISNUMBER(R{pstart}),R{pstart}>{HI})'], fill=NG))
+    r = pend + 2
+    put(wms, r, 3, "売上入力の当月合計（照合用）", SUB, bold=True)
+    put(wms, r, 14, f'=SUMIFS({SI("H")},{date_cond})', SUB, "#,##0", bold=True)
     r += 1
-wms.freeze_panes = "D7"
+    put(wms, r, 3, "差額（0でなければ入力ミスあり）", SUB, bold=True)
+    put(wms, r, 14, f"=N{r - 1}-N{TOT}", SUB, "#,##0", bold=True)
+    wms.conditional_formatting.add(f"N{r}", FormulaRule(formula=[f'N{r}<>0'], fill=NG))
+    r += 2
+    c = wms.cell(row=r, column=1, value="■ カテゴリ別")
+    c.font = Font(name=FONT, bold=True, size=12, color="8B4A5C")
+    r += 1
+    for j in range(1, 19):
+        src = wms.cell(row=6, column=j).value
+        put(wms, r, j, "カテゴリ" if j == 1 else (None if j in (2, 3, 4) else src), HEAD, bold=True)
+        wms.cell(row=r, column=j).font = Font(name=FONT, bold=True, color="FFFFFF")
+        wms.cell(row=r, column=j).alignment = Alignment(horizontal="center", wrap_text=True)
+    wms.row_dimensions[r].height = 30
+    r += 1
+    seen = []
+    for p in PRODUCTS:
+        if p[1] not in seen:
+            seen.append(p[1])
+    for cat in seen:
+        put(wms, r, 1, cat)
+        for j in list(range(5, 15)) + [16, 17]:
+            L = wms.cell(row=1, column=j).column_letter
+            put(wms, r, j, f"=SUMIFS({L}${pstart}:{L}${pend},$B${pstart}:$B${pend},$A{r})", CALC, "#,##0")
+        put(wms, r, 15, f'=IF($N${TOT}=0,"",N{r}/$N${TOT})', CALC, "0.0%")
+        put(wms, r, 18, f'=IF(N{r}=0,"",P{r}/N{r})', CALC, "0.0%")
+        r += 1
+    wms.freeze_panes = "D8"
+
+# ======================= 年間売上実績
+wy = wb.create_sheet("年間売上実績")
+title(wy, f"年間売上実績（{YEAR}年1月〜12月）",
+      "各月の数字は月別シート（右端の「2026年1月」〜「2026年12月」）から自動集計。目標売上・目標利益（黄色）を入力すると計画差異を計算します。")
+ycols = ["月", "目標売上(円)\n［計画］", "売上合計(円)", "売上\n計画差異(円)", "売上\n達成率", "仕入合計(円)\n（材料費）",
+         "粗利(円)", "粗利率", "その他経費(円)\n手数料・資材・設備・人件費", "利益合計(円)\n（営業利益）", "利益率",
+         "目標利益(円)\n［計画］", "利益\n計画差異(円)"]
+header(wy, 4, ycols, [12, 13, 13, 13, 9, 14, 12, 9, 18, 14, 9, 13, 13])
+wy.row_dimensions[4].height = 44
+for m, sname in enumerate(MONTH_SHEETS, 1):
+    r = 4 + m
+    q = f"'{sname}'!"
+    put(wy, r, 1, f"{YEAR}年{m}月", SUB, bold=True)
+    put(wy, r, 2, None, INPUT, "#,##0")
+    put(wy, r, 3, f"={q}D4", CALC, "#,##0")
+    put(wy, r, 4, f'=IF(B{r}="","",C{r}-B{r})', CALC, "#,##0")
+    put(wy, r, 5, f'=IF(N(B{r})=0,"",C{r}/B{r})', CALC, "0.0%")
+    put(wy, r, 6, f"={q}F4", CALC, "#,##0")
+    put(wy, r, 7, f"={q}H4", CALC, "#,##0")
+    put(wy, r, 8, f'=IF(C{r}=0,"",G{r}/C{r})', CALC, "0.0%")
+    put(wy, r, 9, f"={q}L4", CALC, "#,##0")
+    put(wy, r, 10, f"={q}N4", CALC, "#,##0")
+    put(wy, r, 11, f'=IF(C{r}=0,"",J{r}/C{r})', CALC, "0.0%")
+    put(wy, r, 12, None, INPUT, "#,##0")
+    put(wy, r, 13, f'=IF(L{r}="","",J{r}-L{r})', CALC, "#,##0")
+YT = 17
+put(wy, YT, 1, "年間合計", SUB, bold=True)
+for j, L in enumerate("BCDEFGHIJKLM", 2):
+    if L in "BCFGIJL":
+        put(wy, YT, j, f"=SUM({L}5:{L}16)", SUB, "#,##0", bold=True)
+    elif L == "D":
+        put(wy, YT, j, f'=IF(COUNT(B5:B16)=0,"",SUMPRODUCT((B5:B16<>"")*(C5:C16-N(+B5:B16))))', SUB, "#,##0", bold=True)
+    elif L == "E":
+        put(wy, YT, j, f'=IF(B{YT}=0,"",SUMPRODUCT((B5:B16<>"")*C5:C16)/B{YT})', SUB, "0.0%", bold=True)
+    elif L == "H":
+        put(wy, YT, j, f'=IF(C{YT}=0,"",G{YT}/C{YT})', SUB, "0.0%", bold=True)
+    elif L == "K":
+        put(wy, YT, j, f'=IF(C{YT}=0,"",J{YT}/C{YT})', SUB, "0.0%", bold=True)
+put(wy, YT, 13, f'=IF(COUNT(L5:L16)=0,"",SUMPRODUCT((L5:L16<>"")*(J5:J16-N(+L5:L16))))', SUB, "#,##0", bold=True)
+for col in ("D", "M"):
+    wy.conditional_formatting.add(f"{col}5:{col}{YT}", FormulaRule(formula=[f'AND(ISNUMBER({col}5),{col}5<0)'], fill=NG))
+    wy.conditional_formatting.add(f"{col}5:{col}{YT}", FormulaRule(formula=[f'AND(ISNUMBER({col}5),{col}5>=0)'], fill=OK))
+wy.conditional_formatting.add(f"J5:J{YT}", FormulaRule(formula=['J5<0'], fill=NG))
+put(wy, YT + 2, 1, "計画差異＝実績−計画（プラス＝計画超え／マイナス＝未達）。年間の差異・達成率は計画を入力した月だけで計算します。")
+wy.cell(row=YT + 2, column=1).border = Border()
+wy.freeze_panes = "B5"
+
+from openpyxl.chart import BarChart, LineChart, Reference
+cats = Reference(wy, min_col=1, min_row=5, max_row=16)
+ch1 = BarChart()
+ch1.type = "col"
+ch1.title = "月別 売上（計画・実績）と利益率"
+ch1.y_axis.title = "金額（円）"
+ch1.add_data(Reference(wy, min_col=2, min_row=4, max_row=16), titles_from_data=True)
+ch1.add_data(Reference(wy, min_col=3, min_row=4, max_row=16), titles_from_data=True)
+ch1.set_categories(cats)
+ln = LineChart()
+ln.add_data(Reference(wy, min_col=11, min_row=4, max_row=16), titles_from_data=True)
+ln.y_axis.axId = 200
+ln.y_axis.title = "利益率"
+ln.y_axis.number_format = "0%"
+ln.y_axis.crosses = "max"
+ch1.y_axis.majorGridlines = None
+ch1 += ln
+ch1.height, ch1.width = 9, 22
+wy.add_chart(ch1, "A21")
+ch2 = BarChart()
+ch2.type = "col"
+ch2.title = "月別 売上・仕入・利益（実績）"
+ch2.y_axis.title = "金額（円）"
+for col in (3, 6, 10):
+    ch2.add_data(Reference(wy, min_col=col, min_row=4, max_row=16), titles_from_data=True)
+ch2.set_categories(cats)
+ch2.height, ch2.width = 9, 22
+wy.add_chart(ch2, "A40")
+ch3 = BarChart()
+ch3.type = "col"
+ch3.title = "月別 利益（計画・実績）"
+for col in (12, 10):
+    ch3.add_data(Reference(wy, min_col=col, min_row=4, max_row=16), titles_from_data=True)
+ch3.set_categories(cats)
+ch3.height, ch3.width = 9, 22
+wy.add_chart(ch3, "H40")
 
 # ======================= シートの並び順
-order = ["全体サマリー", "月次売上実績", "売上入力", "仕入入力", "商品管理表", "販路別価格", "材料明細",
-         "材料マスタ", "仕込みレシピ", "資材費・設備費（月次）", "カテゴリ集計", "設定・使い方"]
+order = ["全体サマリー", "年間売上実績", "売上入力", "仕入入力", "商品管理表", "販路別価格", "材料明細",
+         "材料マスタ", "仕込みレシピ", "資材費・設備費（月次）", "カテゴリ集計", "設定・使い方"] + MONTH_SHEETS
 wb._sheets = [wb[n] for n in order]
 wb.active = 0
 for w in wb.worksheets:
