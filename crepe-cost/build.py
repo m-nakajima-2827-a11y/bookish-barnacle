@@ -6,7 +6,7 @@ import sys
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.formatting.rule import FormulaRule
-from data import (MATERIALS, PREP, PRODUCTS, BATTER, BATTER_BATCH_G,
+from data import (MATERIALS, FACILITY, SHIPPING_PER_ORDER, PREP, PRODUCTS, BATTER, BATTER_BATCH_G,
                   BATTER_SHEETS_REGULAR, BATTER_SHEETS_ROLL)
 
 OUT = sys.argv[1]
@@ -57,7 +57,7 @@ def title(ws, text, note):
 # ======================= 設定・使い方
 ws0 = wb.active
 ws0.title = "設定・使い方"
-title(ws0, "くるっとドルチェ 商品原価管理表（2026年11月 仕入価格反映）",
+title(ws0, "くるっとドルチェ 商品原価管理表（2026年12月 仕入価格反映）",
       "黄色セル＝入力／灰色セル＝自動計算／オレンジ行＝価格が「想定」の品目（判明しだい材料マスタを更新）")
 ws0.column_dimensions["A"].width = 60
 ws0.column_dimensions["B"].width = 14
@@ -84,23 +84,24 @@ put(ws0, 13, 1, "登録品目数")
 put(ws0, 13, 2, f"=COUNTA(材料マスタ!A5:A{4 + n_all})", CALC, "0")
 put(ws0, 14, 1, "うち 価格「確定」（実際の仕入価格）")
 put(ws0, 14, 2, f'=COUNTIF(材料マスタ!K5:K{4 + n_all},"確定")', CALC, "0")
-put(ws0, 15, 1, "うち 価格「想定」（未提示のため仮置き → 要更新）")
-put(ws0, 15, 2, f'=COUNTIF(材料マスタ!K5:K{4 + n_all},"想定")', CALC, "0")
+put(ws0, 15, 1, "うち 価格「想定」／「一部確定」（仮置きあり → 要更新）")
+put(ws0, 15, 2, f'=COUNTIF(材料マスタ!K5:K{4 + n_all},"想定")+COUNTIF(材料マスタ!K5:K{4 + n_all},"一部確定")', CALC, "0")
 
 guide = [
     "■ シート構成",
     "1. 商品管理表 … キッチンカー価格・店舗価格それぞれの食材原価率、判定、資材費、粗利、セット時の原価率",
     "2. 材料明細 … 商品1個あたりの具材と使用量。使用量を変えると原価が自動で再計算されます",
-    "3. 材料マスタ … 食材・資材・共通資材の仕入価格 → 実質単価。価格の状態（確定／想定）つき",
+    "3. 材料マスタ … 食材・資材の仕入価格 → 実質単価。価格の状態（確定／一部確定／想定）つき",
     "4. 仕込みレシピ … 紅茶生地（1バッチ）・ホイップ・ティラミスクリームの配合と原価",
-    "5. 共通資材（月次） … 手袋・消毒・タオルなど商品に配賦しない資材。月の使用数量から月額を算出",
+    "5. 資材費・設備費（月次） … 材料以外の費用を資材費・設備費に分けて月額を集計",
     "6. カテゴリ集計 … カテゴリ別の平均原価率と範囲外の品目数",
     "",
-    "■ 仕分けのルール",
-    "・食材 … 商品の材料。食材原価率の計算対象",
-    "・資材 … 包装紙・容器・蓋・ストロー・カップなど商品ごとに使う資材。商品別の「資材費」に計上（食材原価率には含めない）",
-    "・共通資材 … 衛生用品・消耗品・自販機メニュー表など。商品別に配賦せず、月次の資材費として管理",
-    "・デリバリー用クレープパック（約92円/個）はデリバリー注文時のみ。販売価格の設定時に加味してください",
+    "■ 費用の仕分けルール",
+    "・材料費（食材） … 商品の材料。食材原価率の計算対象。業者からの仕入送料（1回1,800円）も材料費に含める",
+    "・資材費①包装 … 包装紙・容器・蓋・ストロー・カップ・持ち帰り袋・自販機用包装袋・シール・フォーク・デリバリーパック",
+    "・資材費②消耗品 … 手袋・消毒液・ハイター・キッチンペーパー・タオル・ラップ・アルミホイル・ゴミ袋・マスク・テープ・印刷用紙・インク・自販機メニュー表",
+    "・設備費 … 店舗家賃・水道光熱費・ガソリン（キッチンカー・発電機）・発電機・自販機などの設備",
+    "・包装資材は商品1個あたりの資材費として商品管理表に表示し、消耗品は商品に配分せず月額で管理します",
     "",
     "■ 計算ルール",
     "・食材原価率 ＝ 食材原価 ÷（販売価格 ÷ 税抜換算）",
@@ -111,10 +112,11 @@ guide = [
     "■ 毎月の運用",
     "① 仕入価格が変わったら「材料マスタ」の黄色セルを更新し、価格の状態を「確定」にする",
     "② 実際の計量値を「材料明細」の使用量に反映",
-    "③「商品管理表」で要改善の商品を確認 → 使用量・仕入先・価格を見直す",
+    "③「資材費・設備費（月次）」に月の使用数量・月額・発注回数を入力",
+    "④「商品管理表」で要改善の商品を確認 → 使用量・仕入先・価格を見直す",
     "",
     "■ 注意",
-    "・価格の状態が「想定」の品目は仮の数値です。実績値ではありません",
+    "・価格の状態が「想定」「一部確定」の品目は仮の数値を含みます。実績値ではありません",
     "・生地の配合（粉・卵・牛乳・糖・紅茶の量）は未確認のため仮置きです。実際の配合に置き換えてください",
     "・消費税・経費区分の最終判断は税理士にご確認ください",
 ]
@@ -140,7 +142,7 @@ for code, name, kind, unit, price, qty, un, y, st, memo in MATERIALS:
     put(wm, r, 12, memo)
     r += 1
 MAT_LAST_RAW = r - 1
-wm.conditional_formatting.add(f"A5:L{MAT_LAST_RAW}", FormulaRule(formula=['$K5="想定"'], fill=WARN))
+wm.conditional_formatting.add(f"A5:L{MAT_LAST_RAW}", FormulaRule(formula=['OR($K5="想定",$K5="一部確定")'], fill=WARN))
 prep_rows = {}
 self_made = [("M01N", "紅茶クレープ生地（通常1枚）", "枚"), ("M01R", "紅茶クレープ生地（ロール1枚）", "枚")] + \
             [(k, v[0], "g") for k, v in PREP.items()]
@@ -268,7 +270,7 @@ for i, (code, cat, name, kc, st, ks, ss, items, memo) in enumerate(PRODUCTS, 1):
             9: f'=IF(F{r}="","",G{r}/(F{r}/{TAX}))',
             10: f'=IF(COUNT(H{r}:I{r})=0,"価格未設定",IF(MAX(H{r}:I{r})>{HI},"要改善（上限超）",'
                 f'IF(MIN(H{r}:I{r})<{LO},"低い（下限未満）","OK")))',
-            11: f'=SUMIFS({RC("J")},{RC("A")},B{r},{RC("F")},"資材")',
+            11: f'=SUMIFS({RC("J")},{RC("A")},B{r},{RC("F")},"資材*")',
             12: f'=IF(COUNT(E{r}:F{r})=0,"",(G{r}+K{r})/(MIN(E{r}:F{r})/{TAX}))',
             13: f'=IF(COUNT(E{r}:F{r})=0,"",MIN(E{r}:F{r})/{TAX}-G{r}-K{r})',
             14: ks, 15: f'=IF(N{r}="","",G{r}/(N{r}/{TAX}))',
@@ -304,26 +306,95 @@ for k, f, fmt in [
     put(wsP, r, 5, f, CALC, fmt, bold=True)
     r += 1
 
-# ======================= 共通資材（月次）
-wg = wb.create_sheet("共通資材（月次）")
-title(wg, "共通資材（商品に配賦しない資材）の月額", "月の使用数量（黄色）を入力すると月額を算出します。月次収支の「資材費」に計上してください。")
-header(wg, 4, ["コード", "品名", "仕入単位", "仕入価格(円)", "単位あたり(円)", "月の使用数量", "単位", "月額(円)"],
-       [8, 28, 12, 12, 13, 12, 7, 12])
-r = 5
-for m in MATERIALS:
-    if m[2] != "共通資材":
-        continue
-    put(wg, r, 1, m[0])
-    put(wg, r, 2, f"=VLOOKUP(A{r},材料マスタ!$A$5:$D${MAT_LAST},2,FALSE)", CALC)
-    put(wg, r, 3, f"=VLOOKUP(A{r},材料マスタ!$A$5:$D${MAT_LAST},4,FALSE)", CALC)
-    put(wg, r, 4, f"=VLOOKUP(A{r},材料マスタ!$A$5:$E${MAT_LAST},5,FALSE)", CALC, "#,##0")
-    put(wg, r, 5, f"=VLOOKUP(A{r},{MAT},9,FALSE)", CALC, "#,##0.00")
-    put(wg, r, 6, None, INPUT, "#,##0")
-    put(wg, r, 7, f"=VLOOKUP(A{r},{MAT},7,FALSE)", CALC)
-    put(wg, r, 8, f"=N(E{r})*N(F{r})", CALC, "#,##0")
+# ======================= 資材費・設備費（月次）
+wg = wb.create_sheet("資材費・設備費（月次）")
+title(wg, "資材費・設備費の月額（材料以外の費用）",
+      "黄色セルに月の使用数量・月額を入力します。包装資材は商品別の資材費（商品管理表）にも反映済みです。")
+for col, w in zip("ABCDEFGH", [8, 34, 14, 12, 13, 12, 7, 14]):
+    wg.column_dimensions[col].width = w
+r = 4
+
+
+def section(label):
+    global r
+    c = wg.cell(row=r, column=1, value=label)
+    c.font = Font(name=FONT, bold=True, size=12, color="8B4A5C")
     r += 1
-put(wg, r, 2, "月額合計", SUB, bold=True)
-put(wg, r, 8, f"=SUM(H5:H{r - 1})", SUB, "#,##0", bold=True)
+
+
+def mat_rows(codes):
+    global r
+    header(wg, r, ["コード", "品名", "仕入単位", "仕入価格(円)", "単位あたり(円)", "月の使用数量", "単位", "月額(円)"],
+           [8, 34, 14, 12, 13, 12, 7, 14])
+    r += 1
+    start = r
+    for code in codes:
+        put(wg, r, 1, code)
+        put(wg, r, 2, f"=VLOOKUP(A{r},材料マスタ!$A$5:$D${MAT_LAST},2,FALSE)", CALC)
+        put(wg, r, 3, f"=VLOOKUP(A{r},材料マスタ!$A$5:$D${MAT_LAST},4,FALSE)", CALC)
+        put(wg, r, 4, f"=VLOOKUP(A{r},材料マスタ!$A$5:$E${MAT_LAST},5,FALSE)", CALC, "#,##0")
+        put(wg, r, 5, f"=VLOOKUP(A{r},{MAT},9,FALSE)", CALC, "#,##0.00")
+        put(wg, r, 6, None, INPUT, "#,##0")
+        put(wg, r, 7, f"=VLOOKUP(A{r},{MAT},7,FALSE)", CALC)
+        put(wg, r, 8, f"=N(E{r})*N(F{r})", CALC, "#,##0")
+        r += 1
+    return start, r - 1
+
+
+section("■ 資材費①　包装資材（商品ごとに使う容器・包装）")
+c = wg.cell(row=r, column=2, value="商品1個あたりの包装資材は「商品管理表」の資材費列に計上済み。ここに月の使用数量を入力すると月額を算出します。")
+c.font = Font(name=FONT, size=9, color="666666")
+r += 1
+s1, e1 = mat_rows([m[0] for m in MATERIALS if m[2] == "資材（包装）"])
+section("■ 資材費②　消耗品（衛生用品・事務用品など。商品に配分しない）")
+s2, e2 = mat_rows([m[0] for m in MATERIALS if m[2] == "資材（消耗品）"])
+put(wg, r, 2, "資材費 合計（①＋②）", SUB, bold=True)
+put(wg, r, 8, f"=SUM(H{s1}:H{e1})+SUM(H{s2}:H{e2})", SUB, "#,##0", bold=True)
+MAT_TOTAL = r
+r += 2
+
+section("■ 設備費（店舗・キッチンカー・自販機の維持費）")
+header(wg, r, ["No", "項目", "状態", "月額(円)", "", "", "", "備考"], [8, 34, 14, 12, 13, 12, 7, 14])
+r += 1
+fs = r
+for i, (name, amt, st, memo) in enumerate(FACILITY, 1):
+    put(wg, r, 1, i)
+    put(wg, r, 2, name)
+    put(wg, r, 3, st)
+    put(wg, r, 4, amt, INPUT, "#,##0")
+    put(wg, r, 8, memo)
+    r += 1
+for i in range(2):
+    put(wg, r, 1, len(FACILITY) + i + 1)
+    put(wg, r, 2, None, INPUT)
+    put(wg, r, 3, None)
+    put(wg, r, 4, None, INPUT, "#,##0")
+    put(wg, r, 8, "（追加用：通信費・保険・駐車場・自販機リースなど）")
+    r += 1
+put(wg, r, 2, "設備費 合計", SUB, bold=True)
+put(wg, r, 4, f"=SUM(D{fs}:D{r - 1})", SUB, "#,##0", bold=True)
+FAC_TOTAL = r
+r += 2
+
+section("■ 仕入送料（材料費に含める付随費用）")
+put(wg, r, 2, "1回あたり送料(円)")
+put(wg, r, 4, SHIPPING_PER_ORDER, INPUT, "#,##0")
+r += 1
+put(wg, r, 2, "月の発注回数")
+put(wg, r, 4, None, INPUT, "0")
+r += 1
+put(wg, r, 2, "仕入送料 月額", SUB, bold=True)
+put(wg, r, 4, f"=D{r - 2}*N(D{r - 1})", SUB, "#,##0", bold=True)
+put(wg, r, 8, "会計上は材料の仕入額に含めるのが一般的（税理士に確認）")
+SHIP_TOTAL = r
+r += 2
+
+section("■ 月額まとめ")
+for label, ref in [("資材費", f"H{MAT_TOTAL}"), ("設備費", f"D{FAC_TOTAL}"), ("仕入送料（材料費へ）", f"D{SHIP_TOTAL}")]:
+    put(wg, r, 2, label, SUB, bold=True)
+    put(wg, r, 4, f"={ref}", CALC, "#,##0", bold=True)
+    r += 1
+wg.conditional_formatting.add(f"C5:C{r}", FormulaRule(formula=['OR($C5="未提示",$C5="想定")'], fill=WARN))
 
 # ======================= カテゴリ集計
 wc = wb.create_sheet("カテゴリ集計")
