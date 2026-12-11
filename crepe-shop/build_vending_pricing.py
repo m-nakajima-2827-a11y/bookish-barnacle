@@ -165,55 +165,175 @@ def build(out):
             "total", '#,##0.0', True)
     rc.freeze_panes = "B5"
 
+    # --- 自販機の経費（想定） ---
+    ex = wb.create_sheet("自販機の経費（想定）")
+    wb.move_sheet(ex, offset=-(len(wb.sheetnames) - 2))
+    title(ex, "自販機の経費（月額・税抜）と販売数", "黄色セルを実際の金額に置き換えてください。初期値は仮に置いた想定値で、実績ではありません。")
+    for c, w in zip("ABCD", [40, 14, 12, 70]):
+        ex.column_dimensions[c].width = w
+    for i, h in enumerate(["項目", "金額・率", "区分", "メモ（想定の根拠）"], start=1):
+        sty(ex.cell(row=4, column=i, value=h), "head")
+    VAR = [("設置場所代（売上歩合）", 0.10, "設置先に支払う売上歩合。定額のみなら0%"),
+           ("キャッシュレス決済手数料（実効）", 0.02, "決済手数料率3%台×キャッシュレス比率の想定")]
+    FIX = [("自販機本体（リース料または減価償却費）", 30000, "リースの月額、または購入価格÷耐用年数÷12。例：150万円÷5年÷12＝25,000円"),
+           ("電気代（冷蔵自販機）", 8000, "冷蔵自販機1台の月額電気代の想定"),
+           ("設置場所代（定額）", 5000, "売上歩合とは別に定額の場所代がある場合"),
+           ("通信費（キャッシュレス端末・在庫監視）", 3000, "決済端末・遠隔監視サービスの月額の想定"),
+           ("補充・製造の人件費", 33000, "時給1,100円×月30時間（製造・補充・清掃・回収）の想定"),
+           ("製造時の光熱費（厨房のガス・電気・水道の按分）", 3000, "店舗厨房で自販機用を製造する分の按分の想定"),
+           ("保守・清掃用品・保険", 3000, "メンテナンス・保険の按分の想定")]
+    r = 5
+    VROW = []
+    for label, v, memo in VAR:
+        sty(ex.cell(row=r, column=1, value=label), "sub", bold=True)
+        sty(ex.cell(row=r, column=2, value=v), "input", '0.0%')
+        sty(ex.cell(row=r, column=3, value="変動費（売上比）"), "calc")
+        sty(ex.cell(row=r, column=4, value=memo), "calc")
+        VROW.append(r)
+        r += 1
+    FROW0 = r
+    for label, v, memo in FIX:
+        sty(ex.cell(row=r, column=1, value=label), "sub", bold=True)
+        sty(ex.cell(row=r, column=2, value=v), "input", '#,##0')
+        sty(ex.cell(row=r, column=3, value="固定費（月額）"), "calc")
+        sty(ex.cell(row=r, column=4, value=memo), "calc")
+        r += 1
+    FROW1 = r - 1
+    sty(ex.cell(row=r, column=1, value="固定費 合計（月額）"), "total", bold=True)
+    sty(ex.cell(row=r, column=2, value=f"=SUM(B{FROW0}:B{FROW1})"), "total", '#,##0', True)
+    sty(ex.cell(row=r, column=3, value=""), "total")
+    sty(ex.cell(row=r, column=4, value="設備費・電気代・場所代・人件費など、売上に関係なくかかる費用"), "total")
+    FIXTOT = f"'自販機の経費（想定）'!$B${r}"
+    r += 1
+    sty(ex.cell(row=r, column=1, value="月間の稼働日数"), "sub", bold=True)
+    sty(ex.cell(row=r, column=2, value=30), "input", '#,##0')
+    sty(ex.cell(row=r, column=3, value="日"), "calc")
+    sty(ex.cell(row=r, column=4, value="24時間稼働を想定して暦日"), "calc")
+    DAYS = f"'自販機の経費（想定）'!$B${r}"
+    FEE = f"('自販機の経費（想定）'!$B${VROW[0]}+'自販機の経費（想定）'!$B${VROW[1]})"
+    ex.cell(row=r + 2, column=1, value="※ 1日あたりのメニュー別販売数（想定）は『価格設定』シートの黄色セルで入力します。").font = Font(name=FONT, size=9, color="595959")
+
     # --- 価格設定 ---
-    title(pr, "自販機メニュー 価格設定（チョコクリームをベースに設定）",
-          "黄色＝販売価格（税込）。原価率＝材料原価÷税抜価格。材料単価は想定値のため、実際の仕入単価に置き換えて確認してください。")
-    heads = ["メニュー", "価格帯", "販売価格\n(税込)", "ベースとの\n差額", "税抜価格", "材料原価\n(円/個)", "材料\n原価率",
-             "判定\n(35%以内)", "包材込み\n原価", "包材込み\n原価率", "35%を守る\n最低価格(税込)", "価格上限\nチェック", "備考"]
+    title(pr, "自販機メニュー 価格設定・粗利・営業利益（チョコクリームをベースに設定）",
+          "黄色＝入力（販売価格・1日販売数）。金額は税抜。材料単価・経費・販売数は想定値のため、実際の数値に置き換えて確認してください。")
+    heads = ["メニュー", "価格帯", "販売価格\n(税込)", "税抜価格", "① 材料原価", "材料\n原価率", "判定\n(35%以内)", "② 包材",
+             "粗利\n(税抜−①−②)", "粗利率", "③ 販売手数料\n(歩合＋決済)", "④ 固定費\n(1個あたり)", "総原価\n(①〜④)",
+             "総原価率", "営業利益\n(1個あたり)", "営業\n利益率", "1日販売数\n(想定)", "月間\n販売数", "月間売上\n(税抜)",
+             "月間粗利", "月間\n営業利益", "35%を守る\n最低価格", "価格上限\nチェック", "備考"]
     for i, h in enumerate(heads, start=1):
         sty(pr.cell(row=4, column=i, value=h), "head")
-    for c, w in zip("ABCDEFGHIJKLM", [32, 20, 11, 10, 10, 11, 9, 10, 10, 10, 13, 13, 44]):
-        pr.column_dimensions[c].width = w
-    pr.row_dimensions[4].height = 34
+    widths = [30, 20, 10, 9, 9, 8, 9, 8, 11, 8, 12, 11, 10, 8, 11, 8, 10, 9, 11, 11, 11, 11, 11, 40]
+    for i, w in enumerate(widths, start=1):
+        pr.column_dimensions[get_column_letter(i)].width = w
+    pr.row_dimensions[4].height = 44
     notes = {
         "チョコクリーム": "ベース。学生が手に取りやすいワンコイン以下",
         "チョコバナナ": "1番人気。ベース＋バナナ",
-        "モンブラン": "現行レシピは材料費が高く、650円でも35%を超える",
+        "モンブラン": "現行レシピは参考表示（販売数0）。650円でも材料原価率35%を超える",
         "モンブラン（調整案）": "ペースト・甘露煮・生クリームを減量して600円で35%以内",
     }
-    base_r = 5
+    daily = {"チョコクリーム": 1, "チョコバナナ": 2, "キャラメルバナナ": 1, "いちごチョコ": 1,
+             "いちごクリーム（カスタード入り）": 1, "ミックス（いちご＋バナナ）": 1, "抹茶チョコ": 1, "ティラミス": 1,
+             "抹茶あずき（求肥入り）": 0.5, "モンブラン": 0, "モンブラン（調整案）": 0.5}
+    first, last = 5, 4 + len(RECIPES)
+    tot = last + 1
+    UNITFIX = f"IFERROR({FIXTOT}/$R${tot},0)"
     for i, (name, note, _rec) in enumerate(RECIPES):
-        r = 5 + i
+        r = first + i
         price = PRICES[name]
         vals = [
             (name, "sub", None, True),
-            (TIER[price] if "モンブラン" not in name else "スペシャル（＋150円）", "calc", None, False),
+            (TIER[price], "calc", None, False),
             (price, "input", '#,##0', True),
-            (f"=C{r}-$C${base_r}", "calc", '+#,##0;-#,##0;0', False),
             (f"=C{r}/(1+{TAX})", "calc", '#,##0', False),
-            (f"='レシピ'!{costc}{RRow[name]}", "calc", '#,##0.0', False),
-            (f"=IFERROR(F{r}/E{r},0)", "total", '0.0%', True),
-            (f'=IF(G{r}<={TGT},"OK","超過")', "calc", None, True),
-            (f"=F{r}+{PACK}", "calc", '#,##0.0', False),
-            (f"=IFERROR(I{r}/E{r},0)", "calc", '0.0%', False),
-            (f"=CEILING(F{r}/{TGT}*(1+{TAX}),10)", "calc", '#,##0', False),
+            (f"='レシピ'!{costc}{RRow[name]}", "calc", '#,##0', False),
+            (f"=IFERROR(E{r}/D{r},0)", "calc", '0.0%', True),
+            (f'=IF(F{r}<={TGT},"OK","超過")', "calc", None, True),
+            (f"={PACK}", "calc", '#,##0', False),
+            (f"=D{r}-E{r}-H{r}", "total", '#,##0', True),
+            (f"=IFERROR(I{r}/D{r},0)", "total", '0.0%', True),
+            (f"=D{r}*{FEE}", "calc", '#,##0', False),
+            (f"={UNITFIX}", "calc", '#,##0', False),
+            (f"=E{r}+H{r}+K{r}+L{r}", "calc", '#,##0', False),
+            (f"=IFERROR(M{r}/D{r},0)", "calc", '0.0%', False),
+            (f"=D{r}-M{r}", "total", '#,##0;[Red]-#,##0', True),
+            (f"=IFERROR(O{r}/D{r},0)", "total", '0.0%;[Red]-0.0%', True),
+            (daily[name], "input", '0.0', False),
+            (f"=Q{r}*{DAYS}", "calc", '#,##0', False),
+            (f"=D{r}*R{r}", "calc", '#,##0', False),
+            (f"=I{r}*R{r}", "calc", '#,##0', False),
+            (f"=O{r}*R{r}", "calc", '#,##0;[Red]-#,##0', False),
+            (f"=CEILING(E{r}/{TGT}*(1+{TAX}),10)", "calc", '#,##0', False),
             (f'=IF(C{r}>{MAX},"650円超",IF(C{r}>{HOPE},"600円超","OK"))', "calc", None, False),
             (notes.get(name, note), "calc", None, False),
         ]
         for c, (v, kind, fmt, bold) in enumerate(vals, start=1):
             sty(pr.cell(row=r, column=c, value=v), kind, fmt, bold)
-    last = 4 + len(RECIPES)
-    for rng in (f"H5:H{last}",):
-        pr.conditional_formatting.add(rng, CellIsRule(operator="equal", formula=['"超過"'], fill=FILL["warn"]))
-        pr.conditional_formatting.add(rng, CellIsRule(operator="equal", formula=['"OK"'], fill=FILL["good"]))
-    pr.conditional_formatting.add(f"L5:L{last}", CellIsRule(operator="notEqual", formula=['"OK"'], fill=FILL["warn"]))
-    pr.conditional_formatting.add(f"G5:G{last}", CellIsRule(operator="greaterThan", formula=[TGT], fill=FILL["warn"]))
-    pr.conditional_formatting.add(f"J5:J{last}", CellIsRule(operator="greaterThan", formula=[TGT], fill=FILL["warn"]))
-    n = last + 2
+    # 合計行
+    sty(pr.cell(row=tot, column=1, value="合計（月間）"), "total", bold=True)
+    for c in range(2, 25):
+        sty(pr.cell(row=tot, column=c, value=None), "total", None, True)
+    for c, fmt in (("Q", '0.0'), ("R", '#,##0'), ("S", '#,##0'), ("T", '#,##0'), ("U", '#,##0;[Red]-#,##0')):
+        pr[f"{c}{tot}"] = f"=SUM({c}{first}:{c}{last})"
+        pr[f"{c}{tot}"].number_format = fmt
+    pr.conditional_formatting.add(f"G{first}:G{last}", CellIsRule(operator="equal", formula=['"超過"'], fill=FILL["warn"]))
+    pr.conditional_formatting.add(f"G{first}:G{last}", CellIsRule(operator="equal", formula=['"OK"'], fill=FILL["good"]))
+    pr.conditional_formatting.add(f"W{first}:W{last}", CellIsRule(operator="notEqual", formula=['"OK"'], fill=FILL["warn"]))
+    pr.conditional_formatting.add(f"F{first}:F{last}", CellIsRule(operator="greaterThan", formula=[TGT], fill=FILL["warn"]))
+    pr.conditional_formatting.add(f"O{first}:P{tot}", CellIsRule(operator="lessThan", formula=["0"], fill=FILL["warn"]))
+    pr.conditional_formatting.add(f"U{first}:U{tot}", CellIsRule(operator="lessThan", formula=["0"], fill=FILL["warn"]))
+
+    # 月間収支サマリー
+    b = tot + 3
+    pr.cell(row=b - 1, column=1, value="■ 自販機の月間収支（想定）").font = Font(name=FONT, size=11, bold=True)
+    S, T = f"$S${tot}", f"$T${tot}"
+    rows = [
+        ("月間売上（税抜）", f"={S}", '#,##0', "sub"),
+        ("① 材料原価", f"=SUMPRODUCT(E{first}:E{last},R{first}:R{last})", '#,##0', "calc"),
+        ("② 包材", f"=SUMPRODUCT(H{first}:H{last},R{first}:R{last})", '#,##0', "calc"),
+        ("粗利（売上−①−②）", f"={T}", '#,##0', "total"),
+        ("③ 販売手数料（設置場所歩合＋決済手数料）", f"={S}*{FEE}", '#,##0', "calc"),
+        ("④ 固定費（設備・電気代・場所代・人件費など）", f"={FIXTOT}", '#,##0', "calc"),
+        ("営業利益（粗利−③−④）", f"=B{b + 3}-B{b + 4}-B{b + 5}", '#,##0;[Red]-#,##0', "total"),
+    ]
+    for i, (label, f, fmt, kind) in enumerate(rows):
+        sty(pr.cell(row=b + i, column=1, value=label), "sub" if kind != "total" else "total", bold=True)
+        sty(pr.cell(row=b + i, column=2, value=f), kind, fmt, True)
+        sty(pr.cell(row=b + i, column=3, value=f"=IFERROR(B{b + i}/$B${b},0)"), kind, '0.0%;[Red]-0.0%')
+    op_row = b + 6
+    r2 = b + len(rows)
+    extra = [
+        ("1個あたり平均の限界利益（粗利−③）", f"=IFERROR((B{b + 3}-B{b + 4})/$R${tot},0)", '#,##0'),
+        ("損益分岐点の販売数（1日あたり）", f"=IFERROR({FIXTOT}/B{r2}/{DAYS},0)", '0.0'),
+        ("現在の想定販売数（1日あたり）", f"=$Q${tot}", '0.0'),
+    ]
+    for i, (label, f, fmt) in enumerate(extra):
+        sty(pr.cell(row=r2 + i, column=1, value=label), "sub", bold=True)
+        sty(pr.cell(row=r2 + i, column=2, value=f), "total", fmt, True)
+    pr.conditional_formatting.add(f"B{op_row}:C{op_row}", CellIsRule(operator="lessThan", formula=["0"], fill=FILL["warn"]))
+
+    # 販売数別シナリオ
+    sc = r2 + len(extra) + 2
+    pr.cell(row=sc - 1, column=1, value="■ 1日の販売数ごとの月間営業利益（メニュー構成比は上表のまま）").font = Font(name=FONT, size=11, bold=True)
+    for i, h in enumerate(["1日の販売数", "月間売上（税抜）", "月間粗利", "月間営業利益", "営業利益率", "1個あたり固定費"], start=1):
+        sty(pr.cell(row=sc, column=i, value=h), "head")
+    for i, d in enumerate([5, 8, 10, 12, 15, 20, 25]):
+        r = sc + 1 + i
+        k = f"IFERROR(A{r}/$Q${tot},0)"
+        sty(pr.cell(row=r, column=1, value=d), "input", '#,##0')
+        sty(pr.cell(row=r, column=2, value=f"={S}*{k}"), "calc", '#,##0')
+        sty(pr.cell(row=r, column=3, value=f"={T}*{k}"), "calc", '#,##0')
+        sty(pr.cell(row=r, column=4, value=f"=C{r}-B{r}*{FEE}-{FIXTOT}"), "total", '#,##0;[Red]-#,##0', True)
+        sty(pr.cell(row=r, column=5, value=f"=IFERROR(D{r}/B{r},0)"), "calc", '0.0%;[Red]-0.0%')
+        sty(pr.cell(row=r, column=6, value=f"=IFERROR({FIXTOT}/(A{r}*{DAYS}),0)"), "calc", '#,##0')
+    pr.conditional_formatting.add(f"D{sc + 1}:E{sc + 7}", CellIsRule(operator="lessThan", formula=["0"], fill=FILL["warn"]))
+
+    n = sc + 9
     for i, t in enumerate([
-        "※ 原価率の判定は『材料原価率』（生地＋トッピング）で行っています。『包材込み原価率』は容器・ラベル等（想定30円/個）を足した参考値です。",
-        "※ 35%を守る最低価格＝材料原価÷35%×1.08（10円単位で切り上げ）。この価格以上なら材料原価率35%以内に収まります。",
-        "※ 単価・レシピ量はすべて想定値です。仕入先の請求書の単価に置き換えると、価格と原価率が自動で再計算されます。",
+        "※ 粗利＝税抜価格−①材料原価−②包材。営業利益＝粗利−③販売手数料−④固定費。",
+        "※ ④固定費（1個あたり）＝月間の固定費合計÷月間の総販売数。販売数が増えるほど1個あたりの固定費は下がります。",
+        "※ 原価率35%の判定は材料原価率（生地＋トッピング）で行っています。",
+        "※ 単価・経費・販売数はすべて想定値です。実際の数値に置き換えると自動で再計算されます。",
     ]):
         pr.cell(row=n + i, column=1, value=t).font = Font(name=FONT, size=9, color="595959")
     pr.freeze_panes = "B5"
