@@ -61,14 +61,17 @@ RECIPES = [
     ("モンブラン", {"batter": 1, "montblanc": 60, "kanroni": 0.5, "cream": 50}),
     ("モンブラン（調整案）", {"batter": 1, "montblanc": 45, "kanroni": 0.25, "cream": 45}),
     ("モンブラン（調整案2）", {"batter": 1, "montblanc": 40, "kanroni": 0.25, "cream": 40}),
+    ("モンブラン（調整案3）", {"batter": 1, "montblanc": 35, "kanroni": 0.25, "cream": 35}),
 ]
 MIX = {"チョコクリーム": 10, "チョコバナナ": 20, "キャラメルバナナ": 10, "いちごチョコ": 10,
        "いちごクリーム（カスタード入り）": 10, "ミックス（いちご＋バナナ）": 10, "抹茶チョコ": 10, "ティラミス": 10,
-       "抹茶あずき（求肥入り）": 5, "モンブラン": 0, "モンブラン（調整案）": 0, "モンブラン（調整案2）": 5}
+       "抹茶あずき（求肥入り）": 5, "モンブラン": 0, "モンブラン（調整案）": 0, "モンブラン（調整案2）": 0,
+       "モンブラン（調整案3）": 5}
 # 販売価格案（50円刻み・適正価格以上で最も近い価格）
 SELL = {"チョコクリーム": 450, "チョコバナナ": 500, "キャラメルバナナ": 500, "いちごチョコ": 500,
         "いちごクリーム（カスタード入り）": 450, "ミックス（いちご＋バナナ）": 500, "抹茶チョコ": 550, "ティラミス": 550,
-        "抹茶あずき（求肥入り）": 600, "モンブラン": 850, "モンブラン（調整案）": 700, "モンブラン（調整案2）": 650}
+        "抹茶あずき（求肥入り）": 600, "モンブラン": 850, "モンブラン（調整案）": 700, "モンブラン（調整案2）": 650,
+        "モンブラン（調整案3）": 600}
 
 MACHINES = ["高校", "店舗前"]
 # (キー, 項目, [高校, 店舗前], 書式, 種別, 根拠)  種別: fact=ご提供, assume=想定, calc=計算
@@ -333,10 +336,146 @@ def build(out):
     ]):
         pr.cell(row=n + i, column=1, value=t).font = NOTE
     pr.freeze_panes = "B5"
+    build_compare(wb, first, P, FIX, UNITS, FEE)
     wb.active = 0
     wb.calculation.fullCalcOnLoad = True
     wb.save(out)
     return out
+
+
+# 比較シナリオ（メニュー, 前回の希望価格案, 適正価格の50円刻み, 600円以内の推奨案）
+COMPARE_MENUS = ["チョコクリーム", "チョコバナナ", "キャラメルバナナ", "いちごチョコ", "いちごクリーム（カスタード入り）",
+                 "ミックス（いちご＋バナナ）", "抹茶チョコ", "ティラミス", "抹茶あずき（求肥入り）", "モンブラン"]
+SCENARIOS = [
+    ("A. 前回の希望価格案", {"チョコクリーム": 450, "チョコバナナ": 500, "キャラメルバナナ": 500, "いちごチョコ": 500,
+                       "いちごクリーム（カスタード入り）": 500, "ミックス（いちご＋バナナ）": 500, "抹茶チョコ": 500,
+                       "ティラミス": 550, "抹茶あずき（求肥入り）": 550, "モンブラン": 600}, "モンブラン（調整案）"),
+    ("B. 適正価格（50円刻み）", {"チョコクリーム": 450, "チョコバナナ": 500, "キャラメルバナナ": 500, "いちごチョコ": 500,
+                         "いちごクリーム（カスタード入り）": 450, "ミックス（いちご＋バナナ）": 500, "抹茶チョコ": 550,
+                         "ティラミス": 550, "抹茶あずき（求肥入り）": 600, "モンブラン": 650}, "モンブラン（調整案2）"),
+    ("C. 600円以内の推奨案", {"チョコクリーム": 450, "チョコバナナ": 500, "キャラメルバナナ": 500, "いちごチョコ": 500,
+                        "いちごクリーム（カスタード入り）": 450, "ミックス（いちご＋バナナ）": 500, "抹茶チョコ": 550,
+                        "ティラミス": 550, "抹茶あずき（求肥入り）": 600, "モンブラン": 600}, "モンブラン（調整案3）"),
+]
+MB_RECIPE_NOTE = {"モンブラン（調整案）": "ペースト45g・甘露煮1/4・生クリーム45g",
+                  "モンブラン（調整案2）": "ペースト40g・甘露煮1/4・生クリーム40g",
+                  "モンブラン（調整案3）": "ペースト35g・甘露煮1/4・生クリーム35g"}
+
+
+def build_compare(wb, first, P, FIX, UNITS, FEE):
+    ws = wb.create_sheet("希望価格との比較", 1)
+    title(ws, "希望価格（一番高い商品でも600円以内）との比較",
+          "3つの価格案を、実質原価率（材料＋包材＋廃棄ロス）35%・600円以内・月間収支で比較します。価格（黄色）は変更可。原価・販売数は想定値です。")
+    names = [n for n, _r in RECIPES]
+    row_of = {n: first + i for i, n in enumerate(names)}
+    TAX, TC, HOPE = P["tax"], P["tgt_cost"], P["hope"]
+    # 見出し（2段）
+    ws.merge_cells(start_row=4, start_column=1, end_row=5, end_column=1)
+    ws.merge_cells(start_row=4, start_column=2, end_row=5, end_column=2)
+    ws.merge_cells(start_row=4, start_column=3, end_row=5, end_column=3)
+    for c, h in ((1, "メニュー"), (2, "販売\n構成比"), (3, "適正価格\n(最低・税込)")):
+        sty(ws.cell(row=4, column=c, value=h), "head")
+        sty(ws.cell(row=5, column=c), "head")
+    sub = ["価格\n(税込)", "実質原価", "実質\n原価率", "判定"]
+    for k, (sname, _p, _mb) in enumerate(SCENARIOS):
+        c0 = 4 + k * 4
+        ws.merge_cells(start_row=4, start_column=c0, end_row=4, end_column=c0 + 3)
+        sty(ws.cell(row=4, column=c0, value=sname), "head")
+        for j, h in enumerate(sub):
+            sty(ws.cell(row=5, column=c0 + j, value=h), "head")
+            if j:
+                sty(ws.cell(row=4, column=c0 + j), "head")
+    ws.row_dimensions[5].height = 32
+    ws.column_dimensions["A"].width = 30
+    for c in range(2, 4 + 4 * len(SCENARIOS) + 1):
+        ws.column_dimensions[get_column_letter(c)].width = 10
+    r1 = 6
+    for i, name in enumerate(COMPARE_MENUS):
+        r = r1 + i
+        src = row_of[name]
+        mix = f"='適正価格'!T{src}" if name != "モンブラン" else (
+            "=" + "+".join(f"'適正価格'!T{row_of[n]}" for n in names if n.startswith("モンブラン")))
+        sty(ws.cell(row=r, column=1, value=name), "sub", bold=True)
+        sty(ws.cell(row=r, column=2, value=mix), "calc", '0%')
+        sty(ws.cell(row=r, column=3, value=f"='適正価格'!I{src}"), "calc", '#,##0')
+        for k, (_s, prices, mb) in enumerate(SCENARIOS):
+            c0 = 4 + k * 4
+            L = [get_column_letter(c0 + j) for j in range(4)]
+            cost_src = row_of[mb] if name == "モンブラン" else src
+            sty(ws.cell(row=r, column=c0, value=prices[name]), "input", '#,##0', True)
+            sty(ws.cell(row=r, column=c0 + 1, value=f"='適正価格'!E{cost_src}"), "calc", '#,##0')
+            sty(ws.cell(row=r, column=c0 + 2, value=f"=IFERROR({L[1]}{r}/({L[0]}{r}/(1+{TAX})),0)"), "calc", '0.0%')
+            sty(ws.cell(row=r, column=c0 + 3,
+                        value=(f'=IF({L[2]}{r}>{TC},"35%超",IF({L[0]}{r}>{HOPE},"600円超","OK"))')), "calc")
+    last = r1 + len(COMPARE_MENUS) - 1
+    for k in range(len(SCENARIOS)):
+        c0 = 4 + k * 4
+        J = get_column_letter(c0 + 3)
+        ws.conditional_formatting.add(f"{J}{r1}:{J}{last}", CellIsRule(operator="notEqual", formula=['"OK"'], fill=FILL["warn"]))
+        ws.conditional_formatting.add(f"{J}{r1}:{J}{last}", CellIsRule(operator="equal", formula=['"OK"'], fill=FILL["good"]))
+    # モンブランのレシピ注記
+    rn = last + 1
+    sty(ws.cell(row=rn, column=1, value="モンブランのレシピ"), "calc")
+    for k, (_s, _p, mb) in enumerate(SCENARIOS):
+        c0 = 4 + k * 4
+        ws.merge_cells(start_row=rn, start_column=c0, end_row=rn, end_column=c0 + 3)
+        sty(ws.cell(row=rn, column=c0, value=MB_RECIPE_NOTE[mb]), "calc")
+
+    # サマリー
+    b = rn + 3
+    ws.cell(row=b - 1, column=1, value="■ 3案の比較（月350個・2台合計の想定）").font = Font(name=FONT, size=11, bold=True)
+    sty(ws.cell(row=b, column=1, value="項目"), "head")
+    for k, (sname, _p, _mb) in enumerate(SCENARIOS):
+        sty(ws.cell(row=b, column=2 + k, value=sname), "head")
+        ws.column_dimensions[get_column_letter(2 + k)].width = 16
+    items = [
+        ("最高価格（税込）", lambda P_, C_, R_: f"=MAX({P_}{r1}:{P_}{last})", '#,##0'),
+        ("平均販売単価（税込・構成比加重）", lambda P_, C_, R_: f"=SUMPRODUCT({P_}{r1}:{P_}{last},$B${r1}:$B${last})", '#,##0'),
+        ("月間売上（税抜）", lambda P_, C_, R_: f"=SUMPRODUCT({P_}{r1}:{P_}{last},$B${r1}:$B${last})/(1+{TAX})*{UNITS}", '#,##0'),
+        ("実質原価（材料＋包材＋廃棄ロス）", lambda P_, C_, R_: f"=SUMPRODUCT({C_}{r1}:{C_}{last},$B${r1}:$B${last})*{UNITS}", '#,##0'),
+        ("実質原価率（全メニュー平均）", None, '0.0%'),
+        ("粗利", None, '#,##0'),
+        ("決済手数料", None, '#,##0'),
+        ("固定費（電気代・減価償却・その他）", lambda P_, C_, R_: f"={FIX}", '#,##0'),
+        ("営業利益", None, '#,##0;[Red]-#,##0'),
+        ("営業利益率", None, '0.0%'),
+        ("原価率35%を超えるメニュー数", lambda P_, C_, R_: f'=COUNTIF({R_}{r1}:{R_}{last},">"&{TC})', '0'),
+        ("600円を超えるメニュー数", lambda P_, C_, R_: f'=COUNTIF({P_}{r1}:{P_}{last},">"&{HOPE})', '0'),
+    ]
+    rows = {lab: b + 1 + i for i, (lab, *_x) in enumerate(items)}
+    for i, (lab, fn, fmt) in enumerate(items):
+        r = b + 1 + i
+        key = lab in ("粗利", "営業利益")
+        sty(ws.cell(row=r, column=1, value=lab), "total" if key else "sub", bold=True)
+        for k in range(len(SCENARIOS)):
+            c0 = 4 + k * 4
+            P_, C_, R_ = (get_column_letter(c0 + j) for j in range(3))
+            col_ = get_column_letter(2 + k)
+            if fn:
+                f = fn(P_, C_, R_)
+            elif lab.startswith("実質原価率"):
+                f = f"=IFERROR({col_}{rows['実質原価（材料＋包材＋廃棄ロス）']}/{col_}{rows['月間売上（税抜）']},0)"
+            elif lab == "粗利":
+                f = f"={col_}{rows['月間売上（税抜）']}-{col_}{rows['実質原価（材料＋包材＋廃棄ロス）']}"
+            elif lab == "決済手数料":
+                f = f"={col_}{rows['月間売上（税抜）']}*{FEE}"
+            elif lab == "営業利益":
+                f = (f"={col_}{rows['粗利']}-{col_}{rows['決済手数料']}"
+                     f"-{col_}{rows['固定費（電気代・減価償却・その他）']}")
+            else:
+                f = f"=IFERROR({col_}{rows['営業利益']}/{col_}{rows['月間売上（税抜）']},0)"
+            sty(ws.cell(row=r, column=2 + k, value=f), "total" if key else "calc", fmt, key)
+    for lab in ("原価率35%を超えるメニュー数", "600円を超えるメニュー数"):
+        r = rows[lab]
+        ws.conditional_formatting.add(f"B{r}:D{r}", CellIsRule(operator="greaterThan", formula=["0"], fill=FILL["warn"]))
+        ws.conditional_formatting.add(f"B{r}:D{r}", CellIsRule(operator="equal", formula=["0"], fill=FILL["good"]))
+    n = b + len(items) + 2
+    for i, t in enumerate([
+        "※ 実質原価率＝（材料＋包材＋廃棄ロス）÷税抜価格。判定は35%を超えると『35%超』、価格が600円を超えると『600円超』。",
+        "※ 月間収支は、適正価格シートの販売構成比と販売数（高校10個×20日＋店舗前5個×30日＝月350個・想定）で計算。",
+    ]):
+        ws.cell(row=n + i, column=1, value=t).font = NOTE
+    ws.freeze_panes = "B6"
 
 
 if __name__ == "__main__":
