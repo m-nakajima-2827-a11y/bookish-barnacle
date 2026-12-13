@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""お店専用の収支管理ブックを作成し、自販機メニューの確定価格・材料・レシピを登録する。
+
+- ブックの構成は Skill（skills/crepe-shop-accounting/scripts/build_workbook.py）と同じ。
+- 生地・ホイップクリーム・チョコソースは、価格設定ブック（build_vending_pricing.py）の
+  仕込み原価と同じ配合・単価から「1回分の原価÷出来上がり量」で材料マスタに登録する。
+- 確定価格：450円（チョコクリーム・いちごクリーム）／500円（その他7品）／600円（モンブラン）、
+  期間限定の生いちご：いちごチョコ600円・いちごクリーム500円・ミックス550円。
+
+使い方: python build_accounting_book.py --out crepe_accounting_book.xlsx --fy-start 2027-01-01 --shop "店舗名"
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import importlib.util
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SKILL = os.path.join(HERE, "..", "skills", "crepe-shop-accounting", "scripts", "build_workbook.py")
+
+
+def load(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+book = load(SKILL, "crepe_book")
+pricing = load(os.path.join(HERE, "build_vending_pricing.py"), "vending_pricing")
+
+# 仕込み品（1回分の原価と出来上がり量）を価格設定ブックの配合から計算
+BATCH = {}
+for bname, key, _label, div, rows in pricing.BATCHES:
+    cost = sum(price / qty * use for _n, price, qty, _u, use, _k, _m in rows if qty)
+    amount = div if div is not None else sum(r[4] for r in rows)
+    BATCH[key] = (round(cost, 2), amount)
+
+# 材料マスタ（材料名, 区分, 仕入先・メモ, 購入価格(税抜), 購入量, 単位）
+MATERIALS = [
+    ("通常生地（1枚50g）", "食材", "仕込み品（1回分の原価÷40枚）", BATCH["batter"][0], BATCH["batter"][1], "枚"),
+    ("抹茶生地（1枚50g）", "食材", "仕込み品（1回分の原価÷40枚）", BATCH["matcha_batter"][0], BATCH["matcha_batter"][1], "枚"),
+    ("ホイップクリーム", "食材", "仕込み品（生クリーム1L＋砂糖・リキュール・安定剤）", BATCH["cream"][0], BATCH["cream"][1], "g"),
+    ("チョコソース", "食材", "仕込み品（チョコ1kg＋サラダ油）", BATCH["choco"][0], BATCH["choco"][1], "g"),
+    ("バナナ（可食部）", "食材", "【想定】単価未確認", 35, 100, "g"),
+    ("キャラメル", "食材", "1kg 790円", 790, 1000, "g"),
+    ("いちご（冷凍）", "食材", "【想定】単価未確認", 1000, 1000, "g"),
+    ("いちご（生・期間限定）", "食材", "【想定】単価未確認", 2500, 1000, "g"),
+    ("カスタード", "食材", "1kg 790円", 790, 1000, "g"),
+    ("マスカルポーネ", "食材", "1L 970円", 970, 1000, "g"),
+    ("ココアパウダー", "食材", "1kg 4,640円", 4640, 1000, "g"),
+    ("モンブラン（ペースト）", "食材", "2kg 2,500円", 2500, 2000, "g"),
+    ("マロンペースト", "食材", "1kg 2,570円", 2570, 1000, "g"),
+    ("栗の甘露煮（固形量）", "食材", "固形量250g 518円", 518, 250, "g"),
+    ("小倉", "食材", "1kg 660円", 660, 1000, "g"),
+    ("求肥", "食材", "500g 775円", 775, 500, "g"),
+    ("クレープ包装紙", "包材", "3,000枚 19,610円", 19610, 3000, "枚"),
+    ("自販機用袋", "包材", "【想定】単価未確認", 500, 100, "枚"),
+    ("ラベル（成分表）", "包材", "【想定】単価未確認", 300, 100, "枚"),
+    ("ラベル（種類）", "包材", "【想定】単価未確認", 300, 100, "枚"),
+    ("口止めセロハン", "包材", "【想定】単価未確認", 100, 100, "枚"),
+]
+# 価格設定ブックの材料キー → 材料マスタの材料名
+KEYMAP = {"batter": "通常生地（1枚50g）", "matcha_batter": "抹茶生地（1枚50g）", "cream": "ホイップクリーム",
+          "banana": "バナナ（可食部）", "choco": "チョコソース", "caramel": "キャラメル", "strawberry": "いちご（冷凍）",
+          "strawberry_fresh": "いちご（生・期間限定）", "custard": "カスタード", "mascarpone": "マスカルポーネ",
+          "cocoa": "ココアパウダー", "mb_base": "モンブラン（ペースト）", "marron": "マロンペースト",
+          "kanroni": "栗の甘露煮（固形量）", "azuki": "小倉", "gyuhi": "求肥"}
+PACK = [("クレープ包装紙", 1), ("自販機用袋", 1), ("ラベル（成分表）", 1), ("ラベル（種類）", 1), ("口止めセロハン", 1)]
+MB_TOTAL, MB_BASE, MB_MARRON = 60, 40, 45  # モンブランペースト60g＝モンブラン40：マロン45
+
+# 確定価格（税込）
+PRODUCTS = [
+    ("チョコクリーム", "自販機", 450), ("いちごクリーム（カスタード入り）", "自販機", 450),
+    ("チョコバナナ", "自販機", 500), ("キャラメルバナナ", "自販機", 500), ("いちごチョコ", "自販機", 500),
+    ("ミックス（いちご＋バナナ）", "自販機", 500), ("抹茶チョコ", "自販機", 500), ("ティラミス", "自販機", 500),
+    ("抹茶あずき（求肥入り）", "自販機", 500), ("モンブラン", "自販機", 600),
+    ("いちごチョコ（生いちご）", "自販機・期間限定", 600), ("いちごクリーム（生いちご）", "自販機・期間限定", 500),
+    ("ミックス（生いちご）", "自販機・期間限定", 550),
+]
+
+
+def recipe_rows():
+    rec = dict(pricing.RECIPES)
+    rows = []
+    for name, _cat, _price in PRODUCTS:
+        for key, qty in rec[name].items():
+            if qty == "MBB":
+                qty = round(MB_TOTAL * MB_BASE / (MB_BASE + MB_MARRON), 2)
+            elif qty == "MBM":
+                qty = round(MB_TOTAL * MB_MARRON / (MB_BASE + MB_MARRON), 2)
+            rows.append((name, KEYMAP[key], qty))
+        rows += [(name, m, q) for m, q in PACK]
+    return rows
+
+
+def fill(wb):
+    ws = wb[book.S_MAT]
+    for i, (n, kind, memo, price, qty, unit) in enumerate(MATERIALS):
+        r = 4 + i
+        for c, v in ((1, n), (2, kind), (3, memo), (4, price), (5, qty), (6, unit)):
+            ws.cell(row=r, column=c, value=v)
+    ws = wb[book.S_REC]
+    for i, (prod, mat, qty) in enumerate(recipe_rows()):
+        r = 4 + i
+        ws.cell(row=r, column=1, value=prod)
+        ws.cell(row=r, column=2, value=mat)
+        ws.cell(row=r, column=3, value=qty)
+    ws = wb[book.S_PRD]
+    for i, (name, cat, price) in enumerate(PRODUCTS):
+        r = 4 + i
+        ws.cell(row=r, column=1, value=name)
+        ws.cell(row=r, column=2, value="自販機")
+        ws.cell(row=r, column=3, value=cat)
+        ws.cell(row=r, column=4, value=price)
+    note_r = 4 + book.N_PRODUCT + 3
+    ws.cell(row=note_r, column=1, value="※ 自販機メニューの確定価格（価格設定ブック vending_menu_pricing.xlsx の推奨案）。"
+            "モンブランはペースト60g（モンブラン28.24g＋マロン31.76g）で原価率約40%を許容（ご決定）。").font = book.F_NOTE
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--fy-start", default="2027-01-01")
+    ap.add_argument("--shop", default="（店舗名）")
+    a = ap.parse_args()
+    print(book.build(a.out, sample=False, shop=a.shop, fy=dt.date.fromisoformat(a.fy_start), fill=fill))
+
+
+if __name__ == "__main__":
+    main()

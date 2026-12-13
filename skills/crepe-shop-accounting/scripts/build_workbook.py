@@ -1349,7 +1349,8 @@ def fill_sample(wb, fy):
 
 
 # ---------------------------------------------------------------------------
-def build(out, *, sample, shop, fy):
+def build(out, *, sample, shop, fy, fill=None):
+    """fill: 保存前にブックへ実データを書き込む関数（wb を受け取る）。お店専用ブックの作成に使う。"""
     wb = Workbook()
     wb.remove(wb.active)
     build_guide(wb, sample)
@@ -1370,6 +1371,8 @@ def build(out, *, sample, shop, fy):
     build_equipment(wb, fy, sample)
     if sample:
         fill_sample(wb, fy)
+    if fill:
+        fill(wb)
     colors = {S_GUIDE: "7F7F7F", S_SET: "7F7F7F", S_PL: "C00000", S_CH: "548235", S_PLACE: "548235", S_YR: "548235",
               S_SIM: "C55A11", S_DAY: "2E75B6", S_SAL: "2E75B6", S_EXP: "2E75B6", S_STK: "2E75B6", S_MAT: "BF8F00",
               S_REC: "BF8F00", S_PRD: "BF8F00", S_EXM: "BF8F00", S_EQP: "BF8F00"}
