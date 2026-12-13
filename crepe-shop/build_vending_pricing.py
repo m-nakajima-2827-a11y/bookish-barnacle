@@ -195,6 +195,36 @@ def build_batch(wb):
     return refs
 
 
+def add_mb_block(wb, P, URow):
+    """仕込み原価シートの末尾に、モンブランペースト60gの内訳（モンブラン：マロン＝40：45）を追加する。"""
+    ws = wb["仕込み原価"]
+    r = ws.max_row + 3
+    ws.cell(row=r, column=1, value="■ モンブランペースト（1個分）").font = Font(name=FONT, size=11, bold=True)
+    r += 1
+    for i, h in enumerate(["材料", "配合の割合", "", "", "仕入単価(円/g)", "使用量(g)", "原価(税抜)", "根拠"], start=1):
+        sty(ws.cell(row=r, column=i, value=h), "head")
+    r += 1
+    r0 = r
+    tot, rb, rm = P["mb_total"], P["mb_ratio_base"], P["mb_ratio_marron"]
+    for name, ratio, key, memo in [("モンブラン", rb, "mb_base", "2kg 2,500円＝1.25円/g"),
+                                   ("マロンペースト", rm, "marron", "1kg 2,570円＝2.57円/g")]:
+        sty(ws.cell(row=r, column=1, value=name), "sub", bold=True)
+        sty(ws.cell(row=r, column=2, value=f"={ratio}"), "calc", '0')
+        for c in (3, 4):
+            sty(ws.cell(row=r, column=c), "calc")
+        sty(ws.cell(row=r, column=5, value=f"='材料単価'!$C${URow[key]}"), "calc", '#,##0.00')
+        sty(ws.cell(row=r, column=6, value=f"={tot}*{ratio}/({rb}+{rm})"), "calc", '#,##0.00')
+        sty(ws.cell(row=r, column=7, value=f"=ROUND(E{r}*F{r},2)"), "calc", '#,##0.00')
+        sty(ws.cell(row=r, column=8, value="【ご提供】" + memo + "。ペースト60gを40：45で配分"), "calc")
+        r += 1
+    sty(ws.cell(row=r, column=1, value="ペースト合計"), "key", bold=True)
+    for c in (2, 3, 4, 5, 8):
+        sty(ws.cell(row=r, column=c), "key")
+    sty(ws.cell(row=r, column=6, value=f"=SUM(F{r0}:F{r - 1})"), "key", '#,##0.00', True)
+    sty(ws.cell(row=r, column=7, value=f"=SUM(G{r0}:G{r - 1})"), "key", '#,##0.00', True)
+    ws.cell(row=r + 1, column=1, value="※ 量と配合は『材料単価』シートの『モンブランペースト1個の量』『ペーストの配合』で変更できます。").font = NOTE
+
+
 def build(out):
     wb = Workbook()
     wb.remove(wb.active)
@@ -242,6 +272,8 @@ def build(out):
         sty(up.cell(row=rr, column=2, value=""), "calc")
         sty(up.cell(row=rr, column=3, value=v), "input", fmt)
         sty(up.cell(row=rr, column=4, value=memo), "calc")
+
+    add_mb_block(wb, P, URow)
 
     # ---------- レシピ ----------
     title(rc, "レシピ（1個あたりの使用量）", "範囲で指定された量は中央値（例：チョコソース10〜15g→12.5g）。モンブランのペーストは60gを40：45で配分（材料単価シートで変更可）、甘露煮は半分量＝約5g。")
