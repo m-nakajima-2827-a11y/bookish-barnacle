@@ -19,9 +19,11 @@ from __future__ import annotations
 import argparse
 
 from openpyxl import Workbook
+from openpyxl.chart import BarChart, Reference
 from openpyxl.formatting.rule import CellIsRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import column_index_from_string, get_column_letter
+from openpyxl.worksheet.properties import PageSetupProperties
 
 FONT = "Meiryo"
 thin = Side(style="thin", color="BFBFBF")
@@ -499,7 +501,8 @@ def build(out):
     pr.freeze_panes = "B5"
     build_compare(wb, first, P, FIX, UNITS, FEE)
     waste_link = build_sales_plan(wb, first, last, tot, MR, FEE, P['waste'])
-    build_total_plan(wb, MR, P['tax'])
+    info = build_total_plan(wb, MR, P['tax'])
+    build_summary(wb, info, MR, P)
     wr = int(P['waste'].split('$')[-1])
     up.cell(row=wr, column=3, value=f"={waste_link}")
     sty(up.cell(row=wr, column=3), "total", '0.0%')
@@ -1067,6 +1070,157 @@ def build_total_plan(wb, MR, TAX):
     ]):
         ws.cell(row=n + i, column=1, value=tx).font = NOTE
     ws.freeze_panes = "B4"
+    SN = "'店舗＋自販機の必要数'!"
+    return {"G": {k: f"{SN}$B${R[k]}" for k in R}, "q1": q1, "q2": q2, "SN": SN}
+
+
+def build_summary(wb, info, MR, P):
+    ws = wb.create_sheet("全体サマリー", 0)
+    title(ws, "全体サマリー：店舗＋自販機2台の年間損益（計画）",
+          "各シートの計算結果を1ページにまとめたものです。数値はすべて試算（税抜）で、想定値を含みます（下の『主な想定値』を参照）。")
+    for c, w in zip("ABCDEFGHIJKLMN", [34, 13, 13, 13, 3, 7, 12, 12, 12, 4, 30, 14, 4, 4]):
+        ws.column_dimensions[c].width = w
+    G, SN, q1, q2 = info["G"], info["SN"], info["q1"], info["q2"]
+    TAX = P["tax"]
+    H = lambda t, r, c: (ws.cell(row=r, column=c, value=t), ws.cell(row=r, column=c).__setattr__("font", Font(name=FONT, size=11, bold=True)))  # noqa: E731
+
+    # ① 方針
+    H("① 方針", 3, 1)
+    pol = [("自販機の価格（高校・店舗前）", "450円／500円／600円（最高600円を維持）"),
+           ("店舗の価格", "メニュー表の掲載価格のまま（400〜650円）"),
+           ("利益をとる場所", "店舗（自販機は固定費の回収と集客）"),
+           ("店舗の営業日数", f"={G['s_days']}&\"日／月\"")]
+    for i, (k, v) in enumerate(pol):
+        sty(ws.cell(row=4 + i, column=1, value=k), "sub", bold=True)
+        ws.merge_cells(start_row=4 + i, start_column=2, end_row=4 + i, end_column=4)
+        sty(ws.cell(row=4 + i, column=2, value=v), "calc")
+        for c in (3, 4):
+            sty(ws.cell(row=4 + i, column=c), "calc")
+
+    # ② 年間損益
+    r0 = 9
+    H("② 年間損益（計画）", r0, 1)
+    for i, hd in enumerate(["項目", "店舗", "自販機2台", "会社全体"], start=1):
+        sty(ws.cell(row=r0 + 1, column=i, value=hd), "head")
+    cre = f"SUM({SN}$F${q1}:$F${q2})"
+    drk = f"({G['s_drink']}*SUM({SN}$D${q1}:$D${q2}))"
+    vun = f"SUM({SN}$C${q1}:$C${q2})"
+    dnet = f"({G['d_price']}/(1+{TAX}))"
+    vfee = f"('自販機の条件'!$D${MR['fee']}+'自販機の条件'!$D${MR['rent_pct']})"
+    lines = [
+        ("販売数（個・杯）", f"={cre}+{drk}", f"={vun}", '#,##0'),
+        ("売上（税抜）", f"={cre}*{G['s_net']}+{drk}*{dnet}", f"={vun}*{G['v_price']}", '#,##0'),
+        ("原価（材料・包材・廃棄）", f"={cre}*({G['s_mat']}+{G['s_pack']})+{drk}*{G['d_cost']}",
+         f"={vun}*{G['v_price']}*(1-{vfee})-{vun}*{G['v_unit']}", '#,##0'),
+        ("決済手数料", f"=C{0}*{G['fee']}", f"=D{0}*{vfee}", '#,##0'),
+        ("限界利益", f"={cre}*{G['s_unit']}+{drk}*{G['d_unit']}", f"={vun}*{G['v_unit']}", '#,##0'),
+        ("固定費（家賃・電気・リース料など）", f"=12*{G['s_fixed']}", f"=12*{G['v_fixed']}", '#,##0'),
+        ("営業利益", None, None, '#,##0;[Red]-#,##0'),
+        ("営業利益率", None, None, '0.0%;[Red]-0.0%'),
+    ]
+    RR = {}
+    for i, (lab, fs, fv, fmt) in enumerate(lines):
+        r = r0 + 2 + i
+        RR[lab] = r
+    for lab, fs, fv, fmt in lines:
+        r = RR[lab]
+        if lab == "決済手数料":
+            fs = f"=B{RR['売上（税抜）']}*{G['fee']}"
+            fv = f"=C{RR['売上（税抜）']}*{vfee}"
+        if lab == "営業利益":
+            fs = f"=B{RR['限界利益']}-B{RR['固定費（家賃・電気・リース料など）']}"
+            fv = f"=C{RR['限界利益']}-C{RR['固定費（家賃・電気・リース料など）']}"
+        if lab == "営業利益率":
+            fs = f"=IFERROR(B{RR['営業利益']}/B{RR['売上（税抜）']},0)"
+            fv = f"=IFERROR(C{RR['営業利益']}/C{RR['売上（税抜）']},0)"
+        key = lab in ("営業利益", "営業利益率")
+        sty(ws.cell(row=r, column=1, value=lab), "total" if key else "sub", bold=True)
+        sty(ws.cell(row=r, column=2, value=fs), "calc", fmt)
+        sty(ws.cell(row=r, column=3, value=fv), "calc", fmt)
+        tv = (f"=IFERROR(D{RR['営業利益']}/D{RR['売上（税抜）']},0)" if lab == "営業利益率" else f"=B{r}+C{r}")
+        sty(ws.cell(row=r, column=4, value=tv), "key" if key else "total", fmt, True)
+    ws.conditional_formatting.add(f"B{RR['営業利益']}:D{RR['営業利益率']}", CellIsRule(operator="lessThan", formula=["0"], fill=FILL["warn"]))
+    # 現状との比較
+    c0 = RR["営業利益率"] + 2
+    sty(ws.cell(row=c0, column=1, value="参考：現状（店舗20個/日・自販機350個/月）の月間営業利益"), "sub", bold=True)
+    ws.merge_cells(start_row=c0, start_column=1, end_row=c0, end_column=3)
+    sty(ws.cell(row=c0, column=4, value=(f"={G['s_crepe']}*{G['s_days']}*{G['s_unit']}+{G['s_drink']}*{G['s_days']}*{G['d_unit']}"
+                                          f"+{G['v_month']}*{G['v_unit']}-{G['all_fixed']}")), "calc", '#,##0;[Red]-#,##0', True)
+
+    # ③ 段階別の目標
+    t0 = c0 + 3
+    H("③ 段階別の販売目標", t0, 1)
+    for i, hd in enumerate(["段階（期間）", "店舗クレープ\n1日", "高校\n1授業日", "店舗前\n1日"], start=1):
+        sty(ws.cell(row=t0 + 1, column=i, value=hd), "head")
+    ws.row_dimensions[t0 + 1].height = 30
+    phases = [("第1段階（4〜6月）", 0), ("第2段階（7〜9月）", 3), ("第3段階（10〜3月）", 6)]
+    for i, (lab, k) in enumerate(phases):
+        r = t0 + 2 + i
+        sty(ws.cell(row=r, column=1, value=lab), "sub", bold=True)
+        sty(ws.cell(row=r, column=2, value=f"={SN}$E${q1 + k}"), "key", '0"個"', True)
+        sty(ws.cell(row=r, column=3, value=f"='販売数計画'!$D${PLAN_ROW1 + k}"), "calc", '0"個"')
+        sty(ws.cell(row=r, column=4, value=f"='販売数計画'!$H${PLAN_ROW1 + k}"), "calc", '0"個"')
+
+    # ④ 月別の推移（右側）
+    H("④ 月別の推移（会社全体）", 3, 7)
+    for i, hd in enumerate(["月", "売上（税抜）", "営業利益", "累計"], start=6):
+        sty(ws.cell(row=4, column=i, value=hd), "head")
+    for k in range(12):
+        r = 5 + k
+        sty(ws.cell(row=r, column=6, value=PLAN_MONTHS[k]), "sub", bold=True)
+        sty(ws.cell(row=r, column=7, value=f"={SN}$G${q1 + k}"), "calc", '#,##0')
+        sty(ws.cell(row=r, column=8, value=f"={SN}$H${q1 + k}"), "key", '#,##0;[Red]-#,##0')
+        sty(ws.cell(row=r, column=9, value=f"={SN}$J${q1 + k}"), "calc", '#,##0;[Red]-#,##0')
+    ws.conditional_formatting.add("H5:I16", CellIsRule(operator="lessThan", formula=["0"], fill=FILL["warn"]))
+    ch = BarChart()
+    ch.type = "col"
+    ch.title = "月別の営業利益（会社全体）"
+    ch.add_data(Reference(ws, min_col=8, min_row=4, max_row=16), titles_from_data=True)
+    ch.set_categories(Reference(ws, min_col=6, min_row=5, max_row=16))
+    ch.legend = None
+    ch.height, ch.width = 6.5, 13
+    ws.add_chart(ch, "F18")
+
+    # ⑤ 主な課題と次のアクション（右下）
+    H("⑤ 主な課題と次のアクション", 32, 6)
+    issues = [
+        "1. 店舗の販売数：1日20個→45〜50個（2.25〜2.5倍）。難しい場合は営業日数を増やす（20日なら1日27〜30個）",
+        "2. 自販機の包材：クレープパック1個92.4円で原価率が約51%。容器を1個20円程度にできれば約35%",
+        "3. 8月（高校の夏休み）：自販機は止めずに在庫を最小限にし、店舗の販売で黒字を保つ",
+        "4. 自販機の補充：5日に1回の入れ替え。人気のチョコバナナは第3段階から2列に",
+        "5. 想定値の確定：店舗のレシピ・メニュー構成比・ドリンクの原価・実店舗の実績",
+    ]
+    for i, tx in enumerate(issues):
+        ws.merge_cells(start_row=33 + i, start_column=6, end_row=33 + i, end_column=12)
+        c = ws.cell(row=33 + i, column=6, value=tx)
+        c.font = Font(name=FONT, size=9)
+        c.alignment = Alignment(wrap_text=True, vertical="top")
+
+    # ⑥ 主な想定値（左下）
+    a0 = t0 + 7
+    H("⑥ 主な前提・想定値", a0, 1)
+    assume = [("店舗クレープの平均価格（税込）", f"={G['s_price']}", '#,##0"円"', "掲載価格・16品均等"),
+              ("店舗クレープの材料＋包材", f"={G['s_mat']}+{G['s_pack']}", '#,##0"円"', "材料120円は想定"),
+              ("店舗の固定費（月）", f"={G['s_fixed']}", '#,##0"円"', "家賃・ガス・電気（ご提供）"),
+              ("自販機2台の固定費（月）", f"={G['v_fixed']}", '#,##0"円"', "リース料2台分を含む"),
+              ("自販機の平均単価（税抜）", f"={G['v_price']}", '#,##0"円"', ""),
+              ("自販機の廃棄率", f"={P['waste']}", '0.0%', "5日入れ替え計画から"),
+              ("ドリンク（1日・平均価格）", f"={G['s_drink']}&\"杯・\"&TEXT({G['d_price']},\"#,##0\")&\"円\"", None, "価格・原価は想定"),
+              ("高校の年間授業日数", "='販売数計画'!$B$13", '0"日"', "想定（学校の予定で置き換え）")]
+    for i, (lab, f, fmt, memo) in enumerate(assume):
+        r = a0 + 1 + i
+        sty(ws.cell(row=r, column=1, value=lab), "sub", bold=True)
+        sty(ws.cell(row=r, column=2, value=f), "calc", fmt)
+        ws.merge_cells(start_row=r, start_column=3, end_row=r, end_column=4)
+        sty(ws.cell(row=r, column=3, value=memo), "calc")
+        sty(ws.cell(row=r, column=4), "calc")
+    # 印刷設定（A4横・1ページ）
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 1
+    ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
+    ws.print_area = f"A1:L{max(a0 + 1 + len(assume), 38)}"
 
 
 if __name__ == "__main__":
