@@ -717,6 +717,8 @@ def build_sales_plan(wb, first, last, tot, MR, FEE, waste_ref):
     ws.row_dimensions[t].height = 34
     ws.column_dimensions["B"].width = 24
     r1 = t + 1
+    global PLAN_ROW1
+    PLAN_ROW1 = r1
     for k in range(12):
         r = r1 + k
         vals = [(PLAN_MONTHS[k], "sub", None), (PHASE[k], "calc", None), (SCHOOL_DAYS[k], "input", '0'),
@@ -1004,7 +1006,60 @@ def build_total_plan(wb, MR, TAX):
         sty(ws.cell(row=r, column=2, value=f"=A{r}*30"), "calc", '#,##0')
         sty(ws.cell(row=r, column=3, value=store_need(f"B{r}", 0) + f"/{g('s_days')}"), "key", '#,##0.0', True)
         sty(ws.cell(row=r, column=4, value=store_need(f"B{r}", g("tgt")) + f"/{g('s_days')}"), "key", '#,##0.0', True)
-    n = t0 + 8
+    # ⑥ 店舗の販売計画（月別）
+    p0 = t0 + 10
+    ws.cell(row=p0 - 1, column=1, value="⑥ 店舗の販売計画（自販機の価格は最高600円・店舗価格も変えず、店舗で利益をとる）").font = Font(name=FONT, size=11, bold=True)
+    heads = ["月", "段階", "自販機2台\n月間販売数", "店舗\n営業日数", "店舗クレープ\n1日の目標", "店舗クレープ\n月間", "会社全体\n売上（税抜）",
+             "会社全体\n営業利益", "営業利益率", "累計\n営業利益", "参考：黒字に\n必要な店舗1日", "参考：利益率10%に\n必要な店舗1日"]
+    for i, h in enumerate(heads, start=1):
+        sty(ws.cell(row=p0, column=i, value=h), "head")
+        ws.column_dimensions[get_column_letter(i)].width = max(ws.column_dimensions[get_column_letter(i)].width or 0, 12)
+    ws.row_dimensions[p0].height = 44
+    ws.column_dimensions["B"].width = 22
+    phase_store = [45, 45, 45, 48, 48, 48, 50, 50, 50, 50, 50, 50]
+    phase_name = ["第1段階：黒字化"] * 3 + ["第2段階：夏休みも黒字"] * 3 + ["第3段階：営業利益率10%"] * 6
+    q1 = p0 + 1
+    for k in range(12):
+        r = q1 + k
+        vm = f"'販売数計画'!$K${PLAN_ROW1 + k}"
+        dm = f"(2*D{r})"
+        dmo = f"({g('s_drink')}*D{r})"
+        vals = [
+            (PLAN_MONTHS[k], "sub", None), (phase_name[k], "calc", None), (f"={vm}", "calc", '#,##0'),
+            (f"={g('s_days')}", "input", '0'), (phase_store[k], "input", '0'), (f"=D{r}*E{r}", "calc", '#,##0'),
+            (f"=F{r}*{g('s_net')}+{dmo}*{d_net}+C{r}*{g('v_price')}", "calc", '#,##0'),
+            (f"=F{r}*{g('s_unit')}+{dmo}*{g('d_unit')}+C{r}*{g('v_unit')}-{g('all_fixed')}", "key", '#,##0;[Red]-#,##0'),
+            (f"=IFERROR(H{r}/G{r},0)", "calc", '0.0%;[Red]-0.0%'),
+            (f"=H{r}" if k == 0 else f"=J{r - 1}+H{r}", "calc", '#,##0;[Red]-#,##0'),
+            (f"=IFERROR(({g('all_fixed')}-{dmo}*{g('d_unit')}-C{r}*{g('v_unit')})/{g('s_unit')}/D{r},0)", "calc", '0.0'),
+            (f"=IFERROR(({g('all_fixed')}+{g('tgt')}*({dmo}*{d_net}+C{r}*{g('v_price')})-{dmo}*{g('d_unit')}-C{r}*{g('v_unit')})"
+             f"/({g('s_unit')}-{g('tgt')}*{g('s_net')})/D{r},0)", "calc", '0.0'),
+        ]
+        for c, (v, kind, fmt) in enumerate(vals, start=1):
+            sty(ws.cell(row=r, column=c, value=v), kind, fmt, c in (5, 8))
+    q2 = q1 + 11
+    tq = q2 + 1
+    sty(ws.cell(row=tq, column=1, value="年間合計"), "total", bold=True)
+    for c in range(2, 13):
+        sty(ws.cell(row=tq, column=c), "total", None, True)
+    for c in "CDFGH":
+        ws[f"{c}{tq}"] = f"=SUM({c}{q1}:{c}{q2})"
+        ws[f"{c}{tq}"].number_format = '#,##0;[Red]-#,##0'
+    ws[f"E{tq}"] = f"=IFERROR(F{tq}/D{tq},0)"
+    ws[f"E{tq}"].number_format = '0.0'
+    ws[f"I{tq}"] = f"=IFERROR(H{tq}/G{tq},0)"
+    ws[f"I{tq}"].number_format = '0.0%;[Red]-0.0%'
+    ws[f"J{tq}"] = f"=J{q2}"
+    ws[f"J{tq}"].number_format = '#,##0;[Red]-#,##0'
+    ws.conditional_formatting.add(f"H{q1}:J{tq}", CellIsRule(operator="lessThan", formula=["0"], fill=FILL["warn"]))
+    ws.conditional_formatting.add(f"E{q1}:E{q2}", CellIsRule(operator="lessThan", formula=[f"K{q1}"], fill=FILL["warn"]))
+    n = tq + 2
+    for i, tx in enumerate([
+        "※ 自販機の月間販売数は『販売数計画』シートの3段階の計画を参照しています。店舗の1日の目標（黄色）を変えると、営業利益が再計算されます。",
+        "※ 店舗クレープの1日の目標が『参考：黒字に必要な店舗1日』を下回る月は赤字です（黄色セルが赤くなります）。",
+    ]):
+        ws.cell(row=n + i, column=1, value=tx).font = NOTE
+    n += 3
     for i, tx in enumerate([
         "※ 自販機の1日平均は2台合計を30日で割った値です（高校は授業日のみ販売のため、実際は授業日に多く売る必要があります）。",
         "※ 店舗クレープの材料原価（120円）・ドリンクの価格と原価・メニューの販売構成比（均等）は想定です。店舗のレシピをいただければ正確に計算します。",
