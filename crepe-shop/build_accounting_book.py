@@ -45,7 +45,7 @@ MATERIALS = [
     ("抹茶生地（1枚50g）", "食材", "仕込み品（1回分の原価÷40枚）", BATCH["matcha_batter"][0], BATCH["matcha_batter"][1], "枚"),
     ("ホイップクリーム", "食材", "仕込み品（生クリーム1L＋砂糖・リキュール・安定剤）", BATCH["cream"][0], BATCH["cream"][1], "g"),
     ("チョコソース", "食材", "仕込み品（チョコ1kg＋サラダ油）", BATCH["choco"][0], BATCH["choco"][1], "g"),
-    ("バナナ", "食材", "99円/3本（1本約65g）", 99, 195, "g"),
+    ("バナナ", "食材", "99円/3本・皮付き1本約65g（歩留まり65%は想定）", 99, 195, "g", 0.65),
     ("キャラメル", "食材", "1kg 790円", 790, 1000, "g"),
     ("いちご（冷凍）", "食材", "【想定】単価未確認", 1000, 1000, "g"),
     ("いちご（生・期間限定）", "食材", "【想定】単価未確認", 2500, 1000, "g"),
@@ -108,10 +108,12 @@ def recipe_rows():
 
 def fill(wb):
     ws = wb[book.S_MAT]
-    for i, (n, kind, memo, price, qty, unit) in enumerate(MATERIALS):
+    for i, (n, kind, memo, price, qty, unit, *rest) in enumerate(MATERIALS):
         r = 4 + i
         for c, v in ((1, n), (2, kind), (3, memo), (4, price), (5, qty), (6, unit)):
             ws.cell(row=r, column=c, value=v)
+        if rest:  # 歩留まり率
+            ws.cell(row=r, column=7, value=rest[0])
     ws = wb[book.S_REC]
     for i, (prod, mat, qty) in enumerate(recipe_rows()):
         r = 4 + i
