@@ -37,7 +37,7 @@ NOTE = Font(name=FONT, size=9, color="595959")
 MATERIALS = [
     ("batter", "生地（通常・1枚50g）", "枚", "@batter", "calc", "仕込み原価シート：通常生地1回分÷40枚"),
     ("matcha_batter", "抹茶生地（1枚50g）", "枚", "@matcha_batter", "calc", "仕込み原価シート：抹茶生地1回分÷40枚"),
-    ("cream", "ホイップクリーム（リキュール・安定剤入り）", "g", "@cream", "calc", "仕込み原価シート：生クリーム1L＋砂糖・リキュール・安定剤"),
+    ("cream", "ホイップクリーム（リキュール・安定剤入り）", "g", "@cream", "calc", "仕込み原価シート：生クリーム250g＋グラニュー糖15g・キビ糖10g・安定剤2g・リキュール少々"),
     ("banana", "バナナ（皮をむいた後）", "g", round(99 / (3 * 65 * 0.70), 4), "fact",
      "99円/3本（税抜）・皮付き1本約60〜70g（65gで換算）・可食部70%（ご提供）→ 約0.73円/g"),
     ("choco", "チョコソース（チョコ＋サラダ油）", "g", "@choco", "calc", "仕込み原価シート：チョコ1kg 2,915円を溶かしサラダ油を追加"),
@@ -136,10 +136,11 @@ BATCHES = [
      [("薄力粉", 9100, 25000, "g", 595, "fact", "25kg 9,100円"),
       ("抹茶", 10731, 1000, "g", 40, "fact", "1kg 10,731円。1枚あたり約1g")] + BATCH_COMMON),
     ("ホイップクリーム（1回分）", "cream", "出来上がり重量（g）", None,
-     [("生クリーム", 950, 1000, "ml", 1000, "fact", "1L 950円"),
-      ("グラニュー糖", 300, 1000, "g", 70, "assume", "使用量・価格とも想定"),
-      ("リキュール", 2726, 700, "ml", 10, "assume", "700ml 2,726円（ご提供）。使用量は想定"),
-      ("安定剤", 1870, 1000, "g", 5, "assume", "1kg 1,870円（ご提供）。使用量は想定")]),
+     [("生クリーム", 950, 1000, "g", 250, "fact", "1L 950円（1ml≒1gで換算）。配合250g（ご提供）"),
+      ("グラニュー糖", 300, 1000, "g", 15, "fact", "配合15g（ご提供）。価格は想定（1kg 300円）"),
+      ("キビ糖", 600, 1000, "g", 10, "fact", "配合10g（ご提供）。価格は想定（1kg 600円）"),
+      ("安定剤", 1870, 1000, "g", 2, "fact", "配合2g（ご提供）。1kg 1,870円"),
+      ("リキュール", 2726, 700, "ml", 2.5, "assume", "『少々』を2.5ml（小さじ1/2）と想定。700ml 2,726円")]),
     ("チョコソース（1回分）", "choco", "出来上がり重量（g）", None,
      [("チョコ", 2915, 1000, "g", 1000, "fact", "1kg 2,915円"),
       ("サラダ油", 400, 1000, "g", 100, "assume", "『少し足す』の量を100gと想定")]),
@@ -884,8 +885,15 @@ def build_total_plan(wb, MR, TAX):
     V = "'販売数計画'!"
     E = "'自販機の条件'!"
     rows = [
-        ("s_days", "店舗の月間営業日数", 12, '0', "fact", "ご提供"),
-        ("s_crepe", "店舗の1日あたりクレープ販売数（現状）", 20, '0.0', "fact", "ご提供"),
+        ("s_days_wd", "店舗の営業日数（平日・月）", 17, '0', "input", "【目安】週6日（火曜定休）のうち月・水・木・金。年約200日÷12＝約17日"),
+        ("s_days_we", "店舗の営業日数（土日祝・月）", 9, '0', "input", "【目安】土・日と祝日（火曜の祝日は除く）。年約113日÷12＝約9日"),
+        ("s_days", "店舗の月間営業日数（合計）", None, '0', "calc", "週6日営業（火曜定休）。年末年始などの休みは含めていません"),
+        ("s_hours_wd", "営業時間（平日）", 4, '0"時間"', "fact", "13:00〜17:00（ご提供）"),
+        ("s_hours_we", "営業時間（土日祝）", 7, '0"時間"', "fact", "10:00〜17:00（ご提供）"),
+        ("s_hours", "月間の営業時間（合計）", None, '#,##0"時間"', "calc", ""),
+        ("s_crepe_wd", "平日1日あたりクレープ販売数（現状）", 20, '0.0', "input", "ご提供の実績1日20個を当てはめ"),
+        ("s_crepe_we", "土日祝1日あたりクレープ販売数（現状）", 20, '0.0', "input", "【想定】控えめに20個。営業時間に比例すれば35個（7/4倍）"),
+        ("s_crepe", "店舗の1日あたりクレープ販売数（現状・平均）", None, '0.0', "calc", "平日と土日祝の加重平均"),
         ("s_drink", "店舗の1日あたりドリンク販売数（現状）", 2, '0.0', "fact", "ご提供"),
         ("s_price", "店舗クレープの平均価格（税込・構成比加重）", f"=SUMPRODUCT(B{m1}:B{m2},C{m1}:C{m2})/SUM(C{m1}:C{m2})", '#,##0', "calc", "上表の掲載価格（50円引きなし）"),
         ("s_net", "店舗クレープの平均価格（税抜）", None, '#,##0.0', "calc", "持ち帰り8%で税抜換算"),
@@ -912,7 +920,13 @@ def build_total_plan(wb, MR, TAX):
     R = {k: b + i for i, (k, *_x) in enumerate(rows)}
     for k, lab, v, fmt, kind, memo in rows:
         r = R[k]
-        if k == "s_net":
+        if k == "s_days":
+            v = f"=B{R['s_days_wd']}+B{R['s_days_we']}"
+        elif k == "s_hours":
+            v = f"=B{R['s_days_wd']}*B{R['s_hours_wd']}+B{R['s_days_we']}*B{R['s_hours_we']}"
+        elif k == "s_crepe":
+            v = f"=IFERROR((B{R['s_days_wd']}*B{R['s_crepe_wd']}+B{R['s_days_we']}*B{R['s_crepe_we']})/B{R['s_days']},0)"
+        elif k == "s_net":
             v = f"=B{R['s_price']}/(1+{TAX})"
         elif k == "s_fixed":
             v = f"=SUM(B{R['rent']}:B{R['s_other']})"
@@ -931,7 +945,7 @@ def build_total_plan(wb, MR, TAX):
 
     # ③ 現状の月間収支
     c0 = R["tgt"] + 3
-    ws.cell(row=c0 - 1, column=1, value="③ 現状の月間収支（店舗：1日20個×12日、自販機：月350個の想定）").font = Font(name=FONT, size=11, bold=True)
+    ws.cell(row=c0 - 1, column=1, value="③ 現状の月間収支（店舗：1日20個×週6日営業（月26日）、自販機：月350個の想定）").font = Font(name=FONT, size=11, bold=True)
     for i, h in enumerate(["項目", "店舗", "自販機2台", "会社全体"], start=1):
         sty(ws.cell(row=c0, column=i, value=h), "head")
     s_cnt = f"({g('s_crepe')}*{g('s_days')})"
@@ -1000,7 +1014,7 @@ def build_total_plan(wb, MR, TAX):
         sty(ws.cell(row=r, column=6, value=opf), "calc", '#,##0;[Red]-#,##0')
     # ⑤ 組み合わせ表
     t0 = k0 + len(cases) + 3
-    ws.cell(row=t0 - 1, column=1, value="⑤ 組み合わせ表：自販機の1日の販売数ごとに、店舗で1日何個必要か（営業日12日）").font = Font(name=FONT, size=11, bold=True)
+    ws.cell(row=t0 - 1, column=1, value="⑤ 組み合わせ表：自販機の1日の販売数ごとに、店舗で1日何個必要か（週6日営業・月26日）").font = Font(name=FONT, size=11, bold=True)
     for i, h in enumerate(["自販機2台の1日平均（個）", "自販機の月間（個）", "店舗1日（損益分岐点）", "店舗1日（営業利益率10%）"], start=1):
         sty(ws.cell(row=t0, column=i, value=h), "head")
     for i, vd in enumerate([10, 15, 20, 25, 30, 40]):
@@ -1019,7 +1033,7 @@ def build_total_plan(wb, MR, TAX):
         ws.column_dimensions[get_column_letter(i)].width = max(ws.column_dimensions[get_column_letter(i)].width or 0, 12)
     ws.row_dimensions[p0].height = 44
     ws.column_dimensions["B"].width = 22
-    phase_store = [45, 45, 45, 48, 48, 48, 50, 50, 50, 50, 50, 50]
+    phase_store = [22, 22, 22, 24, 24, 24, 25, 25, 25, 25, 25, 25]
     phase_name = ["第1段階：黒字化"] * 3 + ["第2段階：夏休みも黒字"] * 3 + ["第3段階：営業利益率10%"] * 6
     q1 = p0 + 1
     for k in range(12):
@@ -1089,7 +1103,8 @@ def build_summary(wb, info, MR, P):
     pol = [("自販機の価格（高校・店舗前）", "450円／500円／600円（最高600円を維持）"),
            ("店舗の価格", "メニュー表の掲載価格のまま（400〜650円）"),
            ("利益をとる場所", "店舗（自販機は固定費の回収と集客）"),
-           ("店舗の営業日数", f"={G['s_days']}&\"日／月\"")]
+           ("店舗の営業日", f"=\"週6日（火曜定休）・月約\"&{G['s_days']}&\"日\""),
+           ("店舗の営業時間", "平日13:00-17:00・土日祝10:00-17:00")]
     for i, (k, v) in enumerate(pol):
         sty(ws.cell(row=4 + i, column=1, value=k), "sub", bold=True)
         ws.merge_cells(start_row=4 + i, start_column=2, end_row=4 + i, end_column=4)
@@ -1142,7 +1157,7 @@ def build_summary(wb, info, MR, P):
     ws.conditional_formatting.add(f"B{RR['営業利益']}:D{RR['営業利益率']}", CellIsRule(operator="lessThan", formula=["0"], fill=FILL["warn"]))
     # 現状との比較
     c0 = RR["営業利益率"] + 2
-    sty(ws.cell(row=c0, column=1, value="参考：現状（店舗20個/日・自販機350個/月）の月間営業利益"), "sub", bold=True)
+    sty(ws.cell(row=c0, column=1, value="参考：現状（店舗20個/日×月26日・自販機350個/月）の月間営業利益"), "sub", bold=True)
     ws.merge_cells(start_row=c0, start_column=1, end_row=c0, end_column=3)
     sty(ws.cell(row=c0, column=4, value=(f"={G['s_crepe']}*{G['s_days']}*{G['s_unit']}+{G['s_drink']}*{G['s_days']}*{G['d_unit']}"
                                           f"+{G['v_month']}*{G['v_unit']}-{G['all_fixed']}")), "calc", '#,##0;[Red]-#,##0', True)
@@ -1184,7 +1199,7 @@ def build_summary(wb, info, MR, P):
     # ⑤ 主な課題と次のアクション（右下）
     H("⑤ 主な課題と次のアクション", 32, 6)
     issues = [
-        "1. 店舗の販売数：1日20個→45〜50個（2.25〜2.5倍）。難しい場合は営業日数を増やす（20日なら1日27〜30個）",
+        "1. 店舗の販売数：週6日・月26日営業で1日20個→22〜25個。営業は月約131時間なので1時間あたり約5個が目安",
         "2. 自販機の包材：クレープパック1個92.4円で原価率が約51%。容器を1個20円程度にできれば約35%",
         "3. 8月（高校の夏休み）：自販機は止めずに在庫を最小限にし、店舗の販売で黒字を保つ",
         "4. 自販機の補充：5日に1回の入れ替え。人気のチョコバナナは第3段階から2列に",
