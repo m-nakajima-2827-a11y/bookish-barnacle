@@ -466,7 +466,7 @@ def build(out):
         pr.cell(row=n + i, column=1, value=t).font = NOTE
     pr.freeze_panes = "B5"
     build_compare(wb, first, P, FIX, UNITS, FEE)
-    build_sales_plan(wb, first, last, tot, MR, FEE)
+    build_sales_plan(wb, first, last, tot, MR, FEE, P['waste'])
     wb.active = 0
     wb.calculation.fullCalcOnLoad = True
     wb.save(out)
@@ -620,7 +620,7 @@ PLAN_ST = [7, 7, 7, 8, 8, 8, 11, 11, 11, 11, 11, 11]
 PHASE = ["第1段階：損益分岐点"] * 3 + ["第2段階：営業利益率10%"] * 3 + ["第3段階：営業利益率18%前後"] * 6
 
 
-def build_sales_plan(wb, first, last, tot, MR, FEE):
+def build_sales_plan(wb, first, last, tot, MR, FEE, waste_ref):
     ws = wb.create_sheet("販売数計画", 2)
     title(ws, "販売数計画（販売価格を変えずに黒字にするための販売数）",
           "黄色＝入力（授業日数・1日の目標販売数）。1個あたりの限界利益は『適正価格』シートの販売価格案・販売構成比から計算。数値は試算です。")
@@ -725,10 +725,76 @@ def build_sales_plan(wb, first, last, tot, MR, FEE):
         sty(ws.cell(row=r, column=3, value=f"={A}E{src}"), "calc", '#,##0')
         sty(ws.cell(row=r, column=4, value=f"={A}M{src}*(1-{FEE})-{A}E{src}"), "key", '#,##0', True)
         sty(ws.cell(row=r, column=5, value=f"={A}T{src}"), "calc", '0%')
-    n = q + 12
+    # ⑤ 補充量の目安と廃棄
+    z = q + 13
+    ws.cell(row=z - 1, column=1, value="⑤ 補充量の目安（収納100個・1日1回補充・5日で撤収）").font = Font(name=FONT, size=11, bold=True)
+    params = [("1種類あたりの収納数（個）", 10, "ご提供：10種類×10個＝100個"),
+              ("自販機1台の収納数（個）", "=B{r0}*10", "10種類"),
+              ("撤収までの日数", 5, "ご提供：5日ほど残ったら撤収（賞味期限1週間）"),
+              ("補充量の目安（何日分の販売数を入れるか）", 3, "2〜3日分を推奨。5日分を超えると撤収（廃棄）が出る"),
+              ("材料＋包材の平均（1個・廃棄ロス前）", f"=B6*(1-{waste_ref})", "平均実質原価から廃棄ロス分を除いた値")]
+    r0 = z
+    for i, (lab, v, memo) in enumerate(params):
+        r = z + i
+        sty(ws.cell(row=r, column=1, value=lab), "sub", bold=True)
+        val = v.replace("{r0}", str(r0)) if isinstance(v, str) else v
+        sty(ws.cell(row=r, column=2, value=val), "input" if isinstance(v, (int, float)) else "calc", '#,##0.0')
+        ws.cell(row=r, column=3, value=memo).font = NOTE
+    CAP, CAPT, DAYS_OUT, COVER, MP = (f"$B${z + i}" for i in range(5))
+    h = z + 6
+    heads = ["メニュー", "販売構成比", "高校 第1段階\n1日の販売数", "補充の目安\n（個）", "高校 第3段階\n1日の販売数", "補充の目安\n（個）",
+             "店舗前 第1段階\n1日の販売数", "補充の目安\n（個）", "店舗前 第3段階\n1日の販売数", "補充の目安\n（個）"]
+    for i, hd in enumerate(heads, start=1):
+        sty(ws.cell(row=h, column=i, value=hd), "head")
+    ws.row_dimensions[h].height = 46
+    plans = [("D", r1), ("D", r1 + 6), ("H", r1), ("H", r1 + 6)]  # 第1段階＝4月、第3段階＝10月
+    for i in range(10):
+        r = h + 1 + i
+        sty(ws.cell(row=r, column=1, value=f"=A{q + 1 + i}"), "sub", bold=True)
+        sty(ws.cell(row=r, column=2, value=f"=E{q + 1 + i}"), "calc", '0%')
+        for j, (colp, rowp) in enumerate(plans):
+            c = 3 + j * 2
+            L = get_column_letter(c)
+            sty(ws.cell(row=r, column=c, value=f"=${colp}${rowp}*B{r}"), "calc", '0.0')
+            sty(ws.cell(row=r, column=c + 1, value=f"=MIN({CAP},ROUNDUP({L}{r}*{COVER},0))"), "key", '0', True)
+    tr2 = h + 11
+    sty(ws.cell(row=tr2, column=1, value="合計（1日の販売数／補充後の在庫）"), "total", bold=True)
+    sty(ws.cell(row=tr2, column=2), "total")
+    for c in range(3, 11):
+        L = get_column_letter(c)
+        sty(ws.cell(row=tr2, column=c, value=f"=SUM({L}{h + 1}:{L}{h + 10})"), "total", '0.0' if c % 2 else '0', True)
+    # 満杯補充との比較
+    k = tr2 + 3
+    ws.cell(row=k - 1, column=1, value="⑥ 毎日満杯（100個）まで補充した場合と、目安どおり補充した場合の比較（1日あたり）").font = Font(name=FONT, size=11, bold=True)
+    heads = ["項目", "高校 第1段階", "高校 第3段階", "店舗前 第1段階", "店舗前 第3段階"]
+    for i, hd in enumerate(heads, start=1):
+        sty(ws.cell(row=k, column=i, value=hd), "head")
+    sales_cells = [f"C{tr2}", f"E{tr2}", f"G{tr2}", f"I{tr2}"]
+    stock_cells = [f"D{tr2}", f"F{tr2}", f"H{tr2}", f"J{tr2}"]
+    lines = [
+        ("1日の販売数", lambda j: f"={sales_cells[j]}", '0.0'),
+        ("満杯補充：1日の補充（入れ替わり）数", lambda j: f"=MAX({sales_cells[j]},{CAPT}/{DAYS_OUT})", '0.0'),
+        ("満杯補充：廃棄率", lambda j: f"=1-{sales_cells[j]}/MAX({sales_cells[j]},{CAPT}/{DAYS_OUT})", '0.0%'),
+        ("満杯補充：1個あたり限界利益", lambda j: f"=$B$5*(1-$B$7)-{MP}/(1-{get_column_letter(2 + j)}{k + 3})", '#,##0;[Red]-#,##0'),
+        ("目安どおり：補充後の在庫", lambda j: f"={stock_cells[j]}", '0'),
+        ("目安どおり：在庫が売れるまでの日数", lambda j: f"=IFERROR({stock_cells[j]}/{sales_cells[j]},0)", '0.0'),
+        ("目安どおり：1個あたり限界利益（廃棄率5%）", lambda j: "=$B$8", '#,##0;[Red]-#,##0'),
+    ]
+    for i, (lab, fn, fmt) in enumerate(lines):
+        r = k + 1 + i
+        sty(ws.cell(row=r, column=1, value=lab), "sub", bold=True)
+        for j in range(4):
+            col = get_column_letter(2 + j)
+            f = fn(j)
+            sty(ws.cell(row=r, column=2 + j, value=f), "key" if "限界利益" in lab else "calc", fmt, "限界利益" in lab)
+    ws.conditional_formatting.add(f"B{k + 3}:E{k + 3}", CellIsRule(operator="greaterThan", formula=["0.05"], fill=FILL["warn"]))
+    ws.conditional_formatting.add(f"B{k + 4}:E{k + 4}", CellIsRule(operator="lessThan", formula=["0"], fill=FILL["warn"]))
+    n = k + 10
     for i, tx in enumerate([
         "※ 限界利益＝税抜価格×（1−決済手数料率）−実質原価（材料＋包材＋廃棄ロス）。固定費（リース料・電気代など）を回収する原資です。",
         "※ 授業日数は一般的な高校の年間予定から置いた想定です。学校の年間行事予定に合わせて入力してください。",
+        "※ 自販機はカビ防止のため長期休み中も止めません（ご提供）。リース料・電気代は毎月の固定費に含めています。",
+        "※ 満杯補充の廃棄率＝1−販売数÷（収納数÷撤収までの日数）。5日で撤収するため、毎日100個まで補充すると1日約20個が入れ替わります。",
     ]):
         ws.cell(row=n + i, column=1, value=tx).font = NOTE
     ws.freeze_panes = "B5"
