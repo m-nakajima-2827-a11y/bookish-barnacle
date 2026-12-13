@@ -82,6 +82,21 @@ PACK = [("クレープ包装紙", 1), ("デリバリー/自販機用クレープ
         ("口止めセロハン", 1)]
 MB_TOTAL, MB_BASE, MB_MARRON = 60, 40, 45  # モンブランペースト60g＝モンブラン40：マロン45
 
+VPREFIX = "自販機 "  # 店舗の同名商品と区別する
+# 店舗の商品（メニュー表の掲載価格・税込。価格の変更なし＝ご提供）
+STORE_PRODUCTS = [
+    ("生クリーム", "シンプル系", 400), ("チョコ生クリーム", "シンプル系", 450), ("カスタード生クリーム", "シンプル系", 450),
+    ("レアチーズ生クリーム", "シンプル系", 450),
+    ("いちご生クリーム", "フルーツ系", 600), ("はなな生クリーム", "フルーツ系", 600), ("ブルーベリー生クリーム", "フルーツ系", 600),
+    ("いちごはなな生クリーム", "フルーツ系", 650), ("はななブルーベリー生クリーム", "フルーツ系", 650),
+    ("いちごブルーベリー生クリーム", "フルーツ系", 650),
+    ("キャラメル生クリーム", "キャラメル系", 450), ("はななキャラメル生クリーム", "キャラメル系", 650),
+    ("ティラミス", "ごほうびシリーズ", 600), ("モンブラン", "ごほうびシリーズ", 650),
+    ("小倉生クリーム", "和の味わい", 550), ("紅イモ生クリーム", "和の味わい", 550),
+    ("ジュース（オレンジ・りんご・ぶどう）", "ドリンク", 200), ("ホットコーヒー", "ドリンク", 250),
+    ("ホットカフェオレ", "ドリンク", 300), ("バナナオレ", "ドリンク", 400), ("いちごみるく", "ドリンク", 400),
+    ("黒糖ミルク", "ドリンク", 400),
+]
 # 確定価格（税込）
 PRODUCTS = [
     ("チョコクリーム", "自販機", 450), ("いちごクリーム（カスタード入り）", "自販機", 450),
@@ -102,8 +117,8 @@ def recipe_rows():
                 qty = round(MB_TOTAL * MB_BASE / (MB_BASE + MB_MARRON), 2)
             elif qty == "MBM":
                 qty = round(MB_TOTAL * MB_MARRON / (MB_BASE + MB_MARRON), 2)
-            rows.append((name, KEYMAP[key], qty))
-        rows += [(name, m, q) for m, q in PACK]
+            rows.append((VPREFIX + name, KEYMAP[key], qty))
+        rows += [(VPREFIX + name, m, q) for m, q in PACK]
     return rows
 
 
@@ -122,15 +137,21 @@ def fill(wb):
         ws.cell(row=r, column=2, value=mat)
         ws.cell(row=r, column=3, value=qty)
     ws = wb[book.S_PRD]
-    for i, (name, cat, price) in enumerate(PRODUCTS):
+    allp = [(VPREFIX + n, "自販機", cat, pr) for n, cat, pr in PRODUCTS] + \
+           [(n, "実店舗", cat, pr) for n, cat, pr in STORE_PRODUCTS]
+    names = [p[0] for p in allp]
+    assert len(names) == len(set(names)), "商品名が重複しています"
+    for i, (name, ch, cat, price) in enumerate(allp):
         r = 4 + i
         ws.cell(row=r, column=1, value=name)
-        ws.cell(row=r, column=2, value="自販機")
+        ws.cell(row=r, column=2, value=ch)
         ws.cell(row=r, column=3, value=cat)
         ws.cell(row=r, column=4, value=price)
     note_r = 4 + book.N_PRODUCT + 3
     ws.cell(row=note_r, column=1, value="※ 自販機メニューの確定価格（価格設定ブック vending_menu_pricing.xlsx の推奨案）。"
             "モンブランはペースト60g（モンブラン28.24g＋マロン31.76g）で原価率約40%を許容（ご決定）。").font = book.F_NOTE
+    ws.cell(row=note_r + 1, column=1, value="※ 店舗の商品はメニュー表の掲載価格（税込）。店舗のレシピは未登録のため判定は『レシピ未登録』になります。"
+            "自販機の商品は店舗の同名商品（ティラミス・モンブランなど）と区別するため、名前の先頭に『自販機』を付けています。").font = book.F_NOTE
 
 
 def main():
