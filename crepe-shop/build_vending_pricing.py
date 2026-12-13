@@ -466,6 +466,7 @@ def build(out):
         pr.cell(row=n + i, column=1, value=t).font = NOTE
     pr.freeze_panes = "B5"
     build_compare(wb, first, P, FIX, UNITS, FEE)
+    build_sales_plan(wb, first, last, tot, MR, FEE)
     wb.active = 0
     wb.calculation.fullCalcOnLoad = True
     wb.save(out)
@@ -609,6 +610,128 @@ def build_compare(wb, first, P, FIX, UNITS, FEE):
     ]):
         ws.cell(row=n + i, column=1, value=t).font = NOTE
     ws.freeze_panes = "B6"
+
+
+# 販売数計画（高校は学校の年間行事に合わせた授業日数の想定。実際の年間予定で置き換える）
+PLAN_MONTHS = ["4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月", "1月", "2月", "3月"]
+SCHOOL_DAYS = [18, 19, 21, 14, 3, 20, 21, 19, 15, 16, 19, 14]
+PLAN_HS = [10, 10, 10, 13, 13, 13, 16, 16, 16, 16, 16, 16]
+PLAN_ST = [7, 7, 7, 8, 8, 8, 11, 11, 11, 11, 11, 11]
+PHASE = ["第1段階：損益分岐点"] * 3 + ["第2段階：営業利益率10%"] * 3 + ["第3段階：営業利益率18%前後"] * 6
+
+
+def build_sales_plan(wb, first, last, tot, MR, FEE):
+    ws = wb.create_sheet("販売数計画", 2)
+    title(ws, "販売数計画（販売価格を変えずに黒字にするための販売数）",
+          "黄色＝入力（授業日数・1日の目標販売数）。1個あたりの限界利益は『適正価格』シートの販売価格案・販売構成比から計算。数値は試算です。")
+    ws.column_dimensions["A"].width = 34
+    for i in range(2, 16):
+        ws.column_dimensions[get_column_letter(i)].width = 12
+    A = "'適正価格'!"
+    # ① 1個あたり
+    ws["A4"] = "① 1個あたりの平均（販売構成比どおり）"
+    ws["A4"].font = Font(name=FONT, size=11, bold=True)
+    rows = [("平均販売単価（税抜）", f"=IFERROR({A}$V${tot}/{A}$U${tot},0)", '#,##0.0'),
+            ("平均実質原価（材料＋包材＋廃棄ロス）",
+             f"=IFERROR(SUMPRODUCT({A}$E${first}:$E${last},{A}$U${first}:$U${last})/{A}$U${tot},0)", '#,##0.0'),
+            ("決済手数料率", f"={FEE}", '0.0%'),
+            ("1個あたりの限界利益（売上−原価−手数料）", "=B5*(1-B7)-B6", '#,##0.0'),
+            ("高校の固定費（月）", f"='自販機の条件'!$B${MR['fixed']}", '#,##0'),
+            ("店舗前の固定費（月）", f"='自販機の条件'!$C${MR['fixed']}", '#,##0'),
+            ("高校の標準的な月の授業日数", 20, '0'),
+            ("店舗前の月の販売日数", 30, '0'),
+            ("高校の年間授業日数（下の月別計画の合計）", None, '0')]
+    for i, (lab, f, fmt) in enumerate(rows):
+        r = 5 + i
+        sty(ws.cell(row=r, column=1, value=lab), "sub", bold=True)
+        kind = "input" if isinstance(f, (int, float)) else ("key" if r == 8 else "calc")
+        sty(ws.cell(row=r, column=2, value=f), kind, fmt, r == 8)
+    P_, C_, FH, FS, DH, DS, SD = "$B$5", "$B$8", "$B$9", "$B$10", "$B$11", "$B$12", "$B$13"
+
+    # ② 目標別の必要販売数
+    b = 16
+    ws.cell(row=b - 1, column=1, value="② 目標別の必要販売数（販売価格・販売構成比は今のまま）").font = Font(name=FONT, size=11, bold=True)
+    heads = ["目標", "高校\n月間（個）", "高校\n1日（授業日20日の月）", "高校\n年間（個）", "高校\n1授業日あたり\n（年間で回収）",
+             "店舗前\n月間（個）", "店舗前\n1日"]
+    for i, h in enumerate(heads, start=1):
+        sty(ws.cell(row=b, column=i, value=h), "head")
+    ws.row_dimensions[b].height = 46
+    targets = [("損益分岐点（営業利益0円）", 0, 0), ("営業利益率10%", 0.10, 0), ("営業利益率18%", 0.18, 0),
+               ("営業利益 月3万円/台", 0, 30000)]
+    for i, (lab, m, amt) in enumerate(targets):
+        r = b + 1 + i
+        den = f"({C_}-{m}*{P_})"
+        sty(ws.cell(row=r, column=1, value=lab), "sub", bold=True)
+        vals = [f"=IFERROR(({FH}+{amt})/{den},0)", f"=IFERROR(B{r}/{DH},0)", f"=IFERROR(12*({FH}+{amt})/{den},0)",
+                f"=IFERROR(D{r}/{SD},0)", f"=IFERROR(({FS}+{amt})/{den},0)", f"=IFERROR(F{r}/{DS},0)"]
+        for j, f in enumerate(vals):
+            sty(ws.cell(row=r, column=2 + j, value=f), "key" if j in (3, 5) else "calc", '#,##0.0' if j in (1, 3, 5) else '#,##0',
+                j in (3, 5))
+    ws.cell(row=b + 6, column=1, value="※ 高校は長期休み（特に8月）も リース料がかかるため、『年間で回収』の1授業日あたりの数が実際の目標になります。").font = NOTE
+
+    # ③ 月別の販売計画
+    t = b + 9
+    ws.cell(row=t - 1, column=1, value="③ 月別の販売計画（3段階で販売数を増やす）").font = Font(name=FONT, size=11, bold=True)
+    heads = ["月", "段階", "高校\n授業日数", "高校\n1日の目標", "高校\n月間販売数", "高校\n営業利益", "店舗前\n販売日数",
+             "店舗前\n1日の目標", "店舗前\n月間販売数", "店舗前\n営業利益", "2台合計\n販売数", "2台合計\n売上（税抜）",
+             "2台合計\n営業利益", "累計\n営業利益"]
+    for i, h in enumerate(heads, start=1):
+        sty(ws.cell(row=t, column=i, value=h), "head")
+    ws.row_dimensions[t].height = 34
+    ws.column_dimensions["B"].width = 24
+    r1 = t + 1
+    for k in range(12):
+        r = r1 + k
+        vals = [(PLAN_MONTHS[k], "sub", None), (PHASE[k], "calc", None), (SCHOOL_DAYS[k], "input", '0'),
+                (PLAN_HS[k], "input", '0.0'), (f"=C{r}*D{r}", "calc", '#,##0'), (f"=E{r}*{C_}-{FH}", "total", '#,##0;[Red]-#,##0'),
+                (f"={DS}", "input", '0'), (PLAN_ST[k], "input", '0.0'), (f"=G{r}*H{r}", "calc", '#,##0'),
+                (f"=I{r}*{C_}-{FS}", "total", '#,##0;[Red]-#,##0'), (f"=E{r}+I{r}", "calc", '#,##0'),
+                (f"=K{r}*{P_}", "calc", '#,##0'), (f"=F{r}+J{r}", "key", '#,##0;[Red]-#,##0'),
+                (f"=M{r}" if k == 0 else f"=N{r - 1}+M{r}", "calc", '#,##0;[Red]-#,##0')]
+        for c, (v, kind, fmt) in enumerate(vals, start=1):
+            sty(ws.cell(row=r, column=c, value=v), kind, fmt, c in (13,))
+    r2 = r1 + 11
+    tr = r2 + 1
+    sty(ws.cell(row=tr, column=1, value="年間合計"), "total", bold=True)
+    sty(ws.cell(row=tr, column=2), "total")
+    for c in "CEFGIJKLM":
+        ws[f"{c}{tr}"] = f"=SUM({c}{r1}:{c}{r2})"
+        sty(ws[f"{c}{tr}"], "total", '#,##0;[Red]-#,##0', True)
+    for c in "DH":
+        sty(ws[f"{c}{tr}"], "total")
+    ws[f"N{tr}"] = f"=N{r2}"
+    sty(ws[f"N{tr}"], "total", '#,##0;[Red]-#,##0', True)
+    rr = tr + 1
+    sty(ws.cell(row=rr, column=1, value="年間の営業利益率"), "total", bold=True)
+    for c, num, den in (("F", f"F{tr}", f"E{tr}*{P_}"), ("J", f"J{tr}", f"I{tr}*{P_}"), ("M", f"M{tr}", f"L{tr}")):
+        ws[f"{c}{rr}"] = f"=IFERROR({num}/({den}),0)"
+        sty(ws[f"{c}{rr}"], "total", '0.0%;[Red]-0.0%', True)
+    ws[f"C{tr}"].number_format = '0'
+    ws["B13"] = f"=C{tr}"
+    sty(ws["B13"], "calc", '0')
+    ws.conditional_formatting.add(f"F{r1}:N{tr}", CellIsRule(operator="lessThan", formula=["0"], fill=FILL["warn"]))
+
+    # ④ メニュー別の限界利益
+    q = rr + 3
+    ws.cell(row=q - 1, column=1, value="④ メニュー別の1個あたり限界利益（売れるほど固定費の回収が早いメニュー）").font = Font(name=FONT, size=11, bold=True)
+    for i, h in enumerate(["メニュー", "販売価格（税込）", "実質原価", "限界利益/個", "販売構成比"], start=1):
+        sty(ws.cell(row=q, column=i, value=h), "head")
+    names = [n for n, _r in RECIPES][:10]
+    for i, n in enumerate(names):
+        r = q + 1 + i
+        src = first + i
+        sty(ws.cell(row=r, column=1, value=f"={A}A{src}"), "sub", bold=True)
+        sty(ws.cell(row=r, column=2, value=f"={A}J{src}"), "calc", '#,##0')
+        sty(ws.cell(row=r, column=3, value=f"={A}E{src}"), "calc", '#,##0')
+        sty(ws.cell(row=r, column=4, value=f"={A}M{src}*(1-{FEE})-{A}E{src}"), "key", '#,##0', True)
+        sty(ws.cell(row=r, column=5, value=f"={A}T{src}"), "calc", '0%')
+    n = q + 12
+    for i, tx in enumerate([
+        "※ 限界利益＝税抜価格×（1−決済手数料率）−実質原価（材料＋包材＋廃棄ロス）。固定費（リース料・電気代など）を回収する原資です。",
+        "※ 授業日数は一般的な高校の年間予定から置いた想定です。学校の年間行事予定に合わせて入力してください。",
+    ]):
+        ws.cell(row=n + i, column=1, value=tx).font = NOTE
+    ws.freeze_panes = "B5"
 
 
 if __name__ == "__main__":
