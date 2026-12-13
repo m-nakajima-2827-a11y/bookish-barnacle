@@ -499,6 +499,7 @@ def build(out):
     pr.freeze_panes = "B5"
     build_compare(wb, first, P, FIX, UNITS, FEE)
     waste_link = build_sales_plan(wb, first, last, tot, MR, FEE, P['waste'])
+    build_total_plan(wb, MR, P['tax'])
     wr = int(P['waste'].split('$')[-1])
     up.cell(row=wr, column=3, value=f"={waste_link}")
     sty(up.cell(row=wr, column=3), "total", '0.0%')
@@ -843,6 +844,174 @@ def build_sales_plan(wb, first, last, tot, MR, FEE, waste_ref):
     ]):
         ws.cell(row=n + i, column=1, value=tx).font = NOTE
     ws.freeze_panes = "B5"
+
+
+# 店舗メニュー（画像①の掲載価格・税込）
+STORE_MENU = [("生クリーム", 400), ("チョコ生クリーム", 450), ("カスタード生クリーム", 450), ("レアチーズ生クリーム", 450),
+              ("いちご生クリーム", 600), ("はなな生クリーム", 600), ("ブルーベリー生クリーム", 600),
+              ("いちごはなな生クリーム", 650), ("はななブルーベリー生クリーム", 650), ("いちごブルーベリー生クリーム", 650),
+              ("キャラメル生クリーム", 450), ("はななキャラメル生クリーム", 650), ("ティラミス", 600), ("モンブラン", 650),
+              ("小倉生クリーム", 550), ("紅イモ生クリーム", 550)]
+
+
+def build_total_plan(wb, MR, TAX):
+    ws = wb.create_sheet("店舗＋自販機の必要数", 3)
+    title(ws, "店舗＋自販機：会社全体で黒字にするための販売数",
+          "店舗の経費（家賃・ガス・電気）と自販機の経費（リース料2台分の全額など）を合わせて、店舗と自販機で何個売れば黒字になるかを計算します。黄色＝入力、白＝ご提供、数値は試算です。")
+    ws.column_dimensions["A"].width = 44
+    for c in "BCDEFGH":
+        ws.column_dimensions[c].width = 14
+    # 店舗メニュー
+    ws["A4"] = "① 店舗のクレープ（掲載価格・税込）"
+    ws["A4"].font = Font(name=FONT, size=11, bold=True)
+    for i, h in enumerate(["メニュー", "価格（税込）", "販売構成比"], start=1):
+        sty(ws.cell(row=5, column=i, value=h), "head")
+    m1 = 6
+    for i, (n, pr) in enumerate(STORE_MENU):
+        r = m1 + i
+        sty(ws.cell(row=r, column=1, value=n), "sub", bold=True)
+        sty(ws.cell(row=r, column=2, value=pr), "fact", '#,##0')
+        sty(ws.cell(row=r, column=3, value=round(1 / len(STORE_MENU), 4)), "input", '0.0%')
+    m2 = m1 + len(STORE_MENU) - 1
+    # 前提
+    b = m2 + 3
+    ws.cell(row=b - 1, column=1, value="② 前提").font = Font(name=FONT, size=11, bold=True)
+    V = "'販売数計画'!"
+    E = "'自販機の条件'!"
+    rows = [
+        ("s_days", "店舗の月間営業日数", 12, '0', "fact", "ご提供"),
+        ("s_crepe", "店舗の1日あたりクレープ販売数（現状）", 20, '0.0', "fact", "ご提供"),
+        ("s_drink", "店舗の1日あたりドリンク販売数（現状）", 2, '0.0', "fact", "ご提供"),
+        ("s_price", "店舗クレープの平均価格（税込・構成比加重）", f"=SUMPRODUCT(B{m1}:B{m2},C{m1}:C{m2})/SUM(C{m1}:C{m2})", '#,##0', "calc", "上表の掲載価格（50円引きなし）"),
+        ("s_net", "店舗クレープの平均価格（税抜）", None, '#,##0.0', "calc", "持ち帰り8%で税抜換算"),
+        ("s_mat", "店舗クレープ1個の材料原価（平均）", 120, '#,##0', "input", "【想定】紅茶生地・クリーム・トッピング。店舗レシピの確認後に置き換え"),
+        ("s_pack", "店舗クレープ1個の包材（包装紙＋紙ナプキン）", 7, '#,##0.0', "input", "包装紙6.54円（ご提供）＋紙ナプキン0.5円（1,000枚499円）"),
+        ("d_price", "ドリンクの平均価格（税込）", 300, '#,##0', "input", "【想定】ジュース200円〜ミルク系400円の平均"),
+        ("d_cost", "ドリンク1杯の原価（材料＋カップ等）", 80, '#,##0', "input", "【想定】"),
+        ("fee", "キャッシュレス決済手数料（実効）", f"={E}$D${MR['fee']}", '0.0%', "calc", "自販機と同じ"),
+        ("rent", "店舗の家賃（月）", 155000, '#,##0', "fact", "ご提供"),
+        ("gas", "店舗のガス代（月）", 2500, '#,##0', "fact", "ご提供"),
+        ("elec", "店舗の電気代（月）", 46000, '#,##0', "fact", "ご提供"),
+        ("labor", "店舗の人件費（月）", 0, '#,##0', "fact", "ご提供：従業員なし"),
+        ("s_other", "店舗のその他経費（月）", 0, '#,##0', "input", "通信・消耗品・保険など。わかれば入力"),
+        ("s_fixed", "店舗の固定費 合計（月）", None, '#,##0', "total", ""),
+        ("v_fixed", "自販機2台の固定費（リース料は2台分の全額）", f"={E}$D${MR['fixed']}-{E}$D${MR['lease_share']}+{E}$D${MR['lease']}", '#,##0', "total", "リース料69,800円＋電気代・送料・消耗品など"),
+        ("all_fixed", "会社全体の固定費（月）", None, '#,##0', "key", "店舗＋自販機2台"),
+        ("v_unit", "自販機1個あたりの限界利益", f"={V}$B$8", '#,##0.0', "calc", "販売数計画シート"),
+        ("v_price", "自販機1個あたりの平均売上（税抜）", f"={V}$B$5", '#,##0.0', "calc", "販売数計画シート"),
+        ("v_month", "自販機2台の月間販売数（現状の想定）", f"={E}$D${MR['units']}", '#,##0', "calc", "自販機の条件シート（高校10個×20日＋店舗前5個×30日）"),
+        ("s_unit", "店舗クレープ1個あたりの限界利益", None, '#,##0.0', "key", "税抜価格×（1−手数料）−材料−包材"),
+        ("d_unit", "ドリンク1杯あたりの限界利益", None, '#,##0.0', "calc", ""),
+        ("tgt", "目標営業利益率（会社全体）", 0.10, '0%', "input", "収支目標【C】の下限"),
+    ]
+    R = {k: b + i for i, (k, *_x) in enumerate(rows)}
+    for k, lab, v, fmt, kind, memo in rows:
+        r = R[k]
+        if k == "s_net":
+            v = f"=B{R['s_price']}/(1+{TAX})"
+        elif k == "s_fixed":
+            v = f"=SUM(B{R['rent']}:B{R['s_other']})"
+        elif k == "all_fixed":
+            v = f"=B{R['s_fixed']}+B{R['v_fixed']}"
+        elif k == "s_unit":
+            v = f"=B{R['s_net']}*(1-B{R['fee']})-B{R['s_mat']}-B{R['s_pack']}"
+        elif k == "d_unit":
+            v = f"=B{R['d_price']}/(1+{TAX})*(1-B{R['fee']})-B{R['d_cost']}"
+        sty(ws.cell(row=r, column=1, value=lab), "sub", bold=True)
+        sty(ws.cell(row=r, column=2, value=v), kind, fmt, kind in ("total", "key"))
+        ws.cell(row=r, column=3, value=memo).font = NOTE
+    g = lambda k: f"$B${R[k]}"  # noqa: E731
+    d_month = f"({g('s_drink')}*{g('s_days')})"
+    d_net = f"({g('d_price')}/(1+{TAX}))"
+
+    # ③ 現状の月間収支
+    c0 = R["tgt"] + 3
+    ws.cell(row=c0 - 1, column=1, value="③ 現状の月間収支（店舗：1日20個×12日、自販機：月350個の想定）").font = Font(name=FONT, size=11, bold=True)
+    for i, h in enumerate(["項目", "店舗", "自販機2台", "会社全体"], start=1):
+        sty(ws.cell(row=c0, column=i, value=h), "head")
+    s_cnt = f"({g('s_crepe')}*{g('s_days')})"
+    lines = [
+        ("クレープ・ドリンクの販売数（月）", f"={s_cnt}+{d_month}", f"={g('v_month')}", '#,##0'),
+        ("売上（税抜）", f"={s_cnt}*{g('s_net')}+{d_month}*{d_net}", f"={g('v_month')}*{g('v_price')}", '#,##0'),
+        ("限界利益（売上−原価−手数料）", f"={s_cnt}*{g('s_unit')}+{d_month}*{g('d_unit')}", f"={g('v_month')}*{g('v_unit')}", '#,##0'),
+        ("固定費", f"={g('s_fixed')}", f"={g('v_fixed')}", '#,##0'),
+        ("営業利益", None, None, '#,##0;[Red]-#,##0'),
+    ]
+    for i, (lab, fs, fv, fmt) in enumerate(lines):
+        r = c0 + 1 + i
+        sty(ws.cell(row=r, column=1, value=lab), "total" if lab == "営業利益" else "sub", bold=True)
+        if lab == "営業利益":
+            fs, fv = f"=B{r - 2}-B{r - 1}", f"=C{r - 2}-C{r - 1}"
+        sty(ws.cell(row=r, column=2, value=fs), "calc", fmt)
+        sty(ws.cell(row=r, column=3, value=fv), "calc", fmt)
+        sty(ws.cell(row=r, column=4, value=f"=B{r}+C{r}"), "total", fmt, True)
+    op_r = c0 + len(lines)
+    ws.conditional_formatting.add(f"B{op_r}:D{op_r}", CellIsRule(operator="lessThan", formula=["0"], fill=FILL["warn"]))
+
+    # ④ 必要な販売数
+    k0 = op_r + 3
+    ws.cell(row=k0 - 1, column=1, value="④ 必要な販売数（ドリンクは店舗1日2杯のまま）").font = Font(name=FONT, size=11, bold=True)
+    for i, h in enumerate(["ケース", "店舗クレープ\n1日（個）", "店舗クレープ\n月間（個）", "自販機2台\n1日平均（個）", "自販機2台\n月間（個）",
+                           "会社全体の\n営業利益（月）"], start=1):
+        sty(ws.cell(row=k0, column=i, value=h), "head")
+    ws.row_dimensions[k0].height = 34
+    # 店舗が必要な月間クレープ数（自販機の月間数 V、利益率 m）
+    def store_need(vm, m):
+        return (f"=MAX(0,({g('all_fixed')}+{m}*({d_month}*{d_net}+{vm}*{g('v_price')})-{d_month}*{g('d_unit')}"
+                f"-{vm}*{g('v_unit')})/({g('s_unit')}-{m}*{g('s_net')}))")
+
+    def vend_need(sm, m):
+        return (f"=MAX(0,({g('all_fixed')}+{m}*({d_month}*{d_net}+{sm}*{g('s_net')})-{d_month}*{g('d_unit')}"
+                f"-{sm}*{g('s_unit')})/({g('v_unit')}-{m}*{g('v_price')}))")
+    cases = [
+        ("店舗単体で店舗の経費を回収（損益分岐点）", "store_only"),
+        ("自販機は現状（月350個）→ 店舗に必要な数（損益分岐点）", ("s", g("v_month"), 0)),
+        ("自販機は現状（月350個）→ 店舗に必要な数（営業利益率10%）", ("s", g("v_month"), g("tgt"))),
+        ("店舗は現状（1日20個）→ 自販機に必要な数（損益分岐点）", ("v", s_cnt, 0)),
+        ("店舗は現状（1日20個）→ 自販機に必要な数（営業利益率10%）", ("v", s_cnt, g("tgt"))),
+        ("自販機が第3段階（月約650個）→ 店舗に必要な数（損益分岐点）", ("s", 650, 0)),
+        ("自販機が第3段階（月約650個）→ 店舗に必要な数（営業利益率10%）", ("s", 650, g("tgt"))),
+    ]
+    for i, (lab, cs) in enumerate(cases):
+        r = k0 + 1 + i
+        sty(ws.cell(row=r, column=1, value=lab), "sub", bold=True)
+        if cs == "store_only":
+            sm = f"=MAX(0,({g('s_fixed')}-{d_month}*{g('d_unit')})/{g('s_unit')})"
+            vm = "=0"
+        elif cs[0] == "s":
+            vm = f"={cs[1]}"
+            sm = store_need(cs[1], cs[2])
+        else:
+            sm = f"={cs[1]}"
+            vm = vend_need(cs[1], cs[2])
+        sty(ws.cell(row=r, column=3, value=sm), "calc", '#,##0')
+        sty(ws.cell(row=r, column=2, value=f"=C{r}/{g('s_days')}"), "key", '#,##0.0', True)
+        sty(ws.cell(row=r, column=5, value=vm), "calc", '#,##0')
+        sty(ws.cell(row=r, column=4, value=f"=E{r}/30"), "key", '#,##0.0', True)
+        if cs == "store_only":
+            opf = f"=C{r}*{g('s_unit')}+{d_month}*{g('d_unit')}-{g('s_fixed')}"
+        else:
+            opf = (f"=C{r}*{g('s_unit')}+{d_month}*{g('d_unit')}+E{r}*{g('v_unit')}-{g('all_fixed')}")
+        sty(ws.cell(row=r, column=6, value=opf), "calc", '#,##0;[Red]-#,##0')
+    # ⑤ 組み合わせ表
+    t0 = k0 + len(cases) + 3
+    ws.cell(row=t0 - 1, column=1, value="⑤ 組み合わせ表：自販機の1日の販売数ごとに、店舗で1日何個必要か（営業日12日）").font = Font(name=FONT, size=11, bold=True)
+    for i, h in enumerate(["自販機2台の1日平均（個）", "自販機の月間（個）", "店舗1日（損益分岐点）", "店舗1日（営業利益率10%）"], start=1):
+        sty(ws.cell(row=t0, column=i, value=h), "head")
+    for i, vd in enumerate([10, 15, 20, 25, 30, 40]):
+        r = t0 + 1 + i
+        sty(ws.cell(row=r, column=1, value=vd), "input", '0', True)
+        sty(ws.cell(row=r, column=2, value=f"=A{r}*30"), "calc", '#,##0')
+        sty(ws.cell(row=r, column=3, value=store_need(f"B{r}", 0) + f"/{g('s_days')}"), "key", '#,##0.0', True)
+        sty(ws.cell(row=r, column=4, value=store_need(f"B{r}", g("tgt")) + f"/{g('s_days')}"), "key", '#,##0.0', True)
+    n = t0 + 8
+    for i, tx in enumerate([
+        "※ 自販機の1日平均は2台合計を30日で割った値です（高校は授業日のみ販売のため、実際は授業日に多く売る必要があります）。",
+        "※ 店舗クレープの材料原価（120円）・ドリンクの価格と原価・メニューの販売構成比（均等）は想定です。店舗のレシピをいただければ正確に計算します。",
+        "※ 会社全体で見るため、自販機のリース料は2台分の全額（69,800円）を固定費に入れています（配分しても全体の結果は同じです）。",
+    ]):
+        ws.cell(row=n + i, column=1, value=tx).font = NOTE
+    ws.freeze_panes = "B4"
 
 
 if __name__ == "__main__":
