@@ -37,7 +37,7 @@ BATCH = {}
 for bname, key, _label, div, rows in pricing.BATCHES:
     cost = sum(price / qty * use for _n, price, qty, _u, use, _k, _m in rows if qty)
     amount = div if div is not None else sum(r[4] for r in rows)
-    BATCH[key] = (round(cost, 2), amount)
+    BATCH[key] = (cost, amount)  # 丸めない（価格設定ブックの単価と完全に一致させる）
 
 # 材料マスタ（材料名, 区分, 仕入先・メモ, 購入価格(税抜), 購入量, 単位）
 MATERIALS = [
@@ -114,9 +114,9 @@ def recipe_rows():
     for name, _cat, _price in PRODUCTS:
         for key, qty in rec[name].items():
             if qty == "MBB":
-                qty = round(MB_TOTAL * MB_BASE / (MB_BASE + MB_MARRON), 2)
+                qty = MB_TOTAL * MB_BASE / (MB_BASE + MB_MARRON)  # 丸めない（価格設定ブックと一致）
             elif qty == "MBM":
-                qty = round(MB_TOTAL * MB_MARRON / (MB_BASE + MB_MARRON), 2)
+                qty = MB_TOTAL * MB_MARRON / (MB_BASE + MB_MARRON)
             rows.append((VPREFIX + name, KEYMAP[key], qty))
         rows += [(VPREFIX + name, m, q) for m, q in PACK]
     return rows
@@ -149,7 +149,7 @@ def fill(wb):
         ws.cell(row=r, column=4, value=price)
     note_r = 4 + book.N_PRODUCT + 3
     ws.cell(row=note_r, column=1, value="※ 自販機メニューの確定価格（価格設定ブック vending_menu_pricing.xlsx の推奨案）。"
-            "モンブランはペースト60g（モンブラン28.24g＋マロン31.76g）で原価率約40%を許容（ご決定）。").font = book.F_NOTE
+            "モンブランはペースト60g（モンブラン40：マロン45＝約28.24g＋約31.76g）で原価率41%まで許容（ご決定）。").font = book.F_NOTE
     ws.cell(row=note_r + 1, column=1, value="※ 店舗の商品はメニュー表の掲載価格（税込）。店舗のレシピは未登録のため判定は『レシピ未登録』になります。"
             "自販機の商品は店舗の同名商品（ティラミス・モンブランなど）と区別するため、名前の先頭に『自販機』を付けています。").font = book.F_NOTE
 

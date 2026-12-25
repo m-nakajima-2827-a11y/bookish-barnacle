@@ -38,7 +38,7 @@ MATERIALS = [
     ("batter", "生地（通常・1枚50g）", "枚", "@batter", "calc", "仕込み原価シート：通常生地1回分÷40枚"),
     ("matcha_batter", "抹茶生地（1枚50g）", "枚", "@matcha_batter", "calc", "仕込み原価シート：抹茶生地1回分÷40枚"),
     ("cream", "ホイップクリーム（リキュール・安定剤入り）", "g", "@cream", "calc", "仕込み原価シート：生クリーム250g＋グラニュー糖15g・キビ糖10g・安定剤2g・リキュール少々"),
-    ("banana", "バナナ（皮をむいた後）", "g", round(99 / (3 * 65 * 0.70), 4), "fact",
+    ("banana", "バナナ（皮をむいた後）", "g", 99 / (3 * 65 * 0.70), "fact",
      "99円/3本（税抜）・皮付き1本約60〜70g（65gで換算）・可食部70%（ご提供）→ 約0.73円/g"),
     ("choco", "チョコソース（チョコ＋サラダ油）", "g", "@choco", "calc", "仕込み原価シート：チョコ1kg 2,915円を溶かしサラダ油を追加"),
     ("caramel", "キャラメル", "g", 0.79, "fact", "1kg 790円"),
@@ -508,10 +508,118 @@ def build(out):
     up.cell(row=wr, column=3, value=f"={waste_link}")
     sty(up.cell(row=wr, column=3), "total", '0.0%')
     up.cell(row=wr, column=4, value="【計算】販売数計画シートの5日ごとの入れ替え計画から計算した見込みの廃棄率（売れ残り÷補充数）")
+    build_methods(wb, first, P)
     wb.active = 0
     wb.calculation.fullCalcOnLoad = True
     wb.save(out)
     return out
+
+
+def _find(ws, label, start=1, col=1):
+    for r in range(start, ws.max_row + 1):
+        v = ws.cell(r, col).value
+        if isinstance(v, str) and v.strip().startswith(label):
+            return r
+    raise KeyError(f"{ws.title}：{label}")
+
+
+def build_methods(wb, first, P):
+    """計算方法シート：主な計算式の説明と、チョコクリームでの計算例（別の式で再計算し、シートの値と一致するか表示）"""
+    ws = wb.create_sheet("計算方法")
+    title(ws, "計算方法（価格・原価・原価率・廃棄率など）",
+          "D列は説明どおりの式で計算し直した値、E列は各シートの値です。F列が『一致』なら、シートの計算式が説明どおりに動いています（例：チョコクリーム）。")
+    for c, w in zip("ABCDEF", (30, 62, 34, 14, 14, 8)):
+        ws.column_dimensions[c].width = w
+    T, X, U, PL, N = "'適正価格'!", "'自販機の条件'!", "'材料単価'!", "'販売数計画'!", "'店舗＋自販機の必要数'!"
+    xs, pl, ns, up, bt = wb["自販機の条件"], wb["販売数計画"], wb["店舗＋自販機の必要数"], wb["材料単価"], wb["仕込み原価"]
+    f = first
+    xr = {k: _find(xs, k) for k in ("自販機のリース料", "うち自販機が負担するリース料", "固定費 合計", "キャッシュレス決済手数料",
+                                    "月間販売数", "実店舗の月間売上", "自販機2台の月間売上", "自販機の負担割合")}
+    ur = {k: _find(up, k) for k in ("生地（通常", "ホイップクリーム", "チョコソース", "自販機用包材", "廃棄率", "消費税率", "目標原価率", "目標営業利益率")}
+    s6 = _find(pl, "補充数（自販機に入れる数）")
+    pk = _find(bt, "クレープ包装紙")
+    nr = {k: _find(ns, k) for k in ("店舗クレープの平均価格（税抜", "店舗クレープ1個の材料", "店舗クレープ1個の包材", "ドリンクの平均価格",
+                                    "ドリンク1杯の原価", "キャッシュレス決済手数料", "店舗クレープ1個あたりの限界利益", "ドリンク1杯あたりの限界利益",
+                                    "会社全体の固定費", "自販機1個あたりの限界利益", "自販機2台の月間販売数", "店舗の1日あたりドリンク",
+                                    "店舗の月間営業日数")}
+    be = _find(ns, "自販機は現状（月350個）→ 店舗に必要な数（損益分岐点）")
+    rate = f"{U}$C${ur['廃棄率']}"
+    tax = f"{U}$C${ur['消費税率']}"
+    fee = f"{X}$D${xr['キャッシュレス決済手数料']}"
+    rows = [
+        ("■ 自販機クレープ1個の原価", None, None, None, None, None),
+        ("材料原価", "各材料の使用量×材料の単価の合計。単価＝仕入価格÷仕入量（仕込み品は1回分の材料費÷枚数・重量）",
+         "生地1枚＋ホイップ50g＋チョコソース12.5g",
+         f"='レシピ'!B{f}*{U}C{ur['生地（通常']}+'レシピ'!D{f}*{U}C{ur['ホイップクリーム']}+'レシピ'!F{f}*{U}C{ur['チョコソース']}",
+         f"={T}B{f}", '#,##0.00'),
+        ("包材", "包装紙＋自販機用パック＋メニューラベル＋成分表ラベル＋口止めセロハン（各1個分）", "5点の1個あたり単価の合計",
+         f"=SUM('仕込み原価'!G{pk}:G{pk + 4})", f"={T}C{f}", '#,##0.00'),
+        ("廃棄率", "5日ごとの入れ替えで撤収する売れ残り÷補充数（販売数計画の4パターンの合計）", "売れ残りの合計÷補充数の合計",
+         f"=SUM({PL}B{s6 + 2}:E{s6 + 2})/SUM({PL}B{s6}:E{s6})", f"={rate}", '0.00%'),
+        ("廃棄ロス（1個あたり）", "（材料＋包材）×廃棄率÷（1−廃棄率）。売れ残りの原価を、売れた1個ずつに上乗せ", "（材料＋包材）×廃棄率÷（1−廃棄率）",
+         f"=({T}B{f}+{T}C{f})*{rate}/(1-{rate})", f"={T}D{f}", '#,##0.00'),
+        ("実質原価", "材料原価＋包材＋廃棄ロス", "材料＋包材＋廃棄ロス", f"={T}B{f}+{T}C{f}+{T}D{f}", f"={T}E{f}", '#,##0.00'),
+        ("■ 価格・原価率", None, None, None, None, None),
+        ("税抜価格", "税込の販売価格÷（1＋消費税率8%）※自販機は持ち帰り", "450円÷1.08", f"={T}J{f}/(1+{tax})", f"={T}M{f}", '#,##0.00'),
+        ("実質原価率", "実質原価÷税抜価格。上限35%（モンブランのみ41%）と比較", "実質原価÷税抜価格", f"={T}E{f}/{T}M{f}", f"={T}N{f}", '0.0%'),
+        ("1個あたり固定費", "自販機2台の固定費合計（リース料は負担割合の分）÷2台の月間販売数", "固定費合計÷月350個",
+         f"={X}D{xr['固定費 合計']}/{X}D{xr['月間販売数']}", f"={T}F{f}", '#,##0.00'),
+        ("①原価率基準の価格（参考）", "実質原価÷目標原価率35%×1.08 を10円単位で切り上げ", "CEILING(実質原価÷35%×1.08, 10)",
+         f"=CEILING({T}E{f}/{U}C{ur['目標原価率']}*(1+{tax}),10)", f"={T}G{f}", '#,##0'),
+        ("②利益基準の価格＝適正価格（最低）", "（実質原価＋1個あたり固定費）÷（1−決済手数料率−目標営業利益率10%）×1.08 を10円単位で切り上げ",
+         "（実質原価＋固定費）÷（1−2%−10%）×1.08",
+         f"=CEILING(({T}E{f}+{T}F{f})/(1-{fee}-{U}C{ur['目標営業利益率']})*(1+{tax}),10)", f"={T}H{f}", '#,##0'),
+        ("粗利（1個）", "税抜価格−実質原価", "税抜価格−実質原価", f"={T}M{f}-{T}E{f}", f"={T}O{f}", '#,##0.00'),
+        ("決済手数料（1個）", "税抜価格×決済手数料率2%", "税抜価格×2%", f"={T}M{f}*{fee}", f"={T}Q{f}", '#,##0.00'),
+        ("営業利益（1個）", "粗利−決済手数料−1個あたり固定費", "粗利−手数料−固定費", f"={T}O{f}-{T}Q{f}-{T}F{f}", f"={T}R{f}", '#,##0.00'),
+        ("■ 販売数・リース料（自販機全体）", None, None, None, None, None),
+        ("1個あたり限界利益（平均）", "平均税抜単価×（1−決済手数料率）−平均実質原価（販売構成比で加重平均）", "全メニュー平均",
+         f"={PL}B5*(1-{PL}B7)-{PL}B6", f"={PL}B8", '#,##0.00'),
+        ("損益分岐点の販売数（高校・月）", "高校の固定費÷1個あたり限界利益", "固定費÷限界利益", f"={PL}B9/{PL}B8", f"={PL}B17", '#,##0.0'),
+        ("営業利益率10%に必要な販売数（高校・月）", "固定費÷（1個あたり限界利益−10%×平均税抜単価）", "固定費÷（限界利益−10%×単価）",
+         f"={PL}B9/({PL}B8-0.1*{PL}B5)", f"={PL}B18", '#,##0.0'),
+        ("リース料の自販機負担割合", "自販機2台の売上÷（実店舗の売上＋自販機2台の売上）（売上比で配分）", "自販機売上÷（店舗＋自販機）",
+         f"={X}B{xr['自販機2台の月間売上']}/({X}B{xr['実店舗の月間売上']}+{X}B{xr['自販機2台の月間売上']})", f"={X}B{xr['自販機の負担割合']}", '0.00%'),
+        ("自販機が負担するリース料（1台）", "リース契約額×自販機の負担割合（残りは実店舗が負担。会社全体の利益は同じ）", "34,900円×負担割合",
+         f"={X}B{xr['自販機のリース料']}*{X}B{xr['自販機の負担割合']}", f"={X}B{xr['うち自販機が負担するリース料']}", '#,##0'),
+        ("■ 店舗", None, None, None, None, None),
+        ("店舗クレープ1個の限界利益", "平均税抜価格×（1−決済手数料率）−材料原価−包材", "税抜平均×0.98−材料−包材",
+         f"={N}B{nr['店舗クレープの平均価格（税抜']}*(1-{N}B{nr['キャッシュレス決済手数料']})-{N}B{nr['店舗クレープ1個の材料']}-{N}B{nr['店舗クレープ1個の包材']}",
+         f"={N}B{nr['店舗クレープ1個あたりの限界利益']}", '#,##0.00'),
+        ("ドリンク1杯の限界利益", "税込価格÷1.08×（1−決済手数料率）−原価", "300円÷1.08×0.98−80円",
+         f"={N}B{nr['ドリンクの平均価格']}/(1+{tax})*(1-{N}B{nr['キャッシュレス決済手数料']})-{N}B{nr['ドリンク1杯の原価']}",
+         f"={N}B{nr['ドリンク1杯あたりの限界利益']}", '#,##0.00'),
+        ("店舗に必要なクレープ数（損益分岐点・月）", "（会社全体の固定費−ドリンクの限界利益−自販機の限界利益）÷店舗クレープ1個の限界利益",
+         "自販機は月350個のまま",
+         f"=({N}B{nr['会社全体の固定費']}-{N}B{nr['店舗の1日あたりドリンク']}*{N}B{nr['店舗の月間営業日数']}*{N}B{nr['ドリンク1杯あたりの限界利益']}"
+         f"-{N}B{nr['自販機2台の月間販売数']}*{N}B{nr['自販機1個あたりの限界利益']})/{N}B{nr['店舗クレープ1個あたりの限界利益']}",
+         f"={N}C{be}", '#,##0.0'),
+    ]
+    r = 4
+    for i, h in enumerate(["項目", "計算方法", "例（チョコクリーム 450円）", "説明どおりに\n再計算", "シートの値", "照合"], start=1):
+        sty(ws.cell(row=r, column=i, value=h), "head")
+    ws.row_dimensions[r].height = 30
+    for lab, how, ex, d, e, fmt in rows:
+        r += 1
+        if how is None:
+            ws.cell(row=r, column=1, value=lab).font = Font(name=FONT, size=11, bold=True)
+            continue
+        sty(ws.cell(row=r, column=1, value=lab), "sub", bold=True)
+        for c, v in ((2, how), (3, ex)):
+            sty(ws.cell(row=r, column=c, value=v), "calc")
+            ws.cell(row=r, column=c).alignment = Alignment(wrap_text=True, vertical="center")
+        sty(ws.cell(row=r, column=4, value=d), "calc", fmt)
+        sty(ws.cell(row=r, column=5, value=e), "total", fmt, True)
+        sty(ws.cell(row=r, column=6, value=f'=IF(ABS(D{r}-E{r})<=0.005,"一致","不一致")'), "calc")
+        ws.row_dimensions[r].height = 30
+    ws.conditional_formatting.add(f"F5:F{r}", CellIsRule(operator="equal", formula=['"不一致"'], fill=FILL["warn"]))
+    ws.conditional_formatting.add(f"F5:F{r}", CellIsRule(operator="equal", formula=['"一致"'], fill=FILL["good"]))
+    for i, t in enumerate([
+        "※ 収支管理ブックの計算方法（①〜【C】、FL比率、損益分岐点など）は calculation_methods.md にまとめています。",
+        "※ 計算式の検証：check_formulas.py が全シートの式を独立に計算し直して照合します（更新のたびに実行）。",
+    ]):
+        ws.cell(row=r + 2 + i, column=1, value=t).font = NOTE
+    ws.freeze_panes = "B5"
 
 
 # 比較シナリオ（メニュー, 前回の希望価格案, 適正価格の50円刻み, 600円以内の推奨案）
@@ -524,9 +632,10 @@ SCENARIOS = [
     ("B. 最安の適正価格（10円単位）", {n: "FLOOR" for n in ["チョコクリーム", "チョコバナナ", "キャラメルバナナ", "いちごチョコ",
                                                    "いちごクリーム（カスタード入り）", "ミックス（いちご＋バナナ）", "抹茶チョコ",
                                                    "ティラミス", "抹茶あずき（求肥入り）", "モンブラン"]}, "モンブラン"),
-    ("C. 推奨案（実際の仕入単価）", {"チョコクリーム": 450, "チョコバナナ": 500, "キャラメルバナナ": 500, "いちごチョコ": 500,
-                          "いちごクリーム（カスタード入り）": 450, "ミックス（いちご＋バナナ）": 500, "抹茶チョコ": 500,
-                          "ティラミス": 500, "抹茶あずき（求肥入り）": 500, "モンブラン": 600}, "モンブラン"),
+    # C は適正価格シートの『販売価格案』（J列）を参照し、価格を二重に持たない
+    ("C. 推奨案（実際の仕入単価）", {n: "SELL" for n in ["チョコクリーム", "チョコバナナ", "キャラメルバナナ", "いちごチョコ",
+                                                "いちごクリーム（カスタード入り）", "ミックス（いちご＋バナナ）", "抹茶チョコ",
+                                                "ティラミス", "抹茶あずき（求肥入り）", "モンブラン"]}, "モンブラン"),
 ]
 MB_RECIPE_NOTE = {"モンブラン": "ペースト60g（モンブラン：マロン＝40：45 → 約28.2g＋約31.8g）・甘露煮5g・生クリーム50g"}
 
@@ -575,6 +684,8 @@ def build_compare(wb, first, P, FIX, UNITS, FEE):
             pv = prices[name]
             if pv == "FLOOR":  # 適正価格シートの最安の適正価格を参照（単価が変わると自動で追従）
                 sty(ws.cell(row=r, column=c0, value=f"='適正価格'!I{cost_src}"), "calc", '#,##0', True)
+            elif pv == "SELL":  # 適正価格シートの販売価格案を参照
+                sty(ws.cell(row=r, column=c0, value=f"='適正価格'!J{cost_src}"), "calc", '#,##0', True)
             else:
                 sty(ws.cell(row=r, column=c0, value=pv), "input", '#,##0', True)
             sty(ws.cell(row=r, column=c0 + 1, value=f"='適正価格'!E{cost_src}"), "calc", '#,##0')
@@ -646,7 +757,7 @@ def build_compare(wb, first, P, FIX, UNITS, FEE):
         ws.conditional_formatting.add(f"B{r}:D{r}", CellIsRule(operator="equal", formula=["0"], fill=FILL["good"]))
     n = b + len(items) + 2
     for i, t in enumerate([
-        "※ 実質原価率＝（材料＋包材＋廃棄ロス）÷税抜価格。判定は上限（35%、モンブランのみ例外38%）を超えると『原価率超過』、価格が600円を超えると『600円超』。",
+        f"=\"※ 実質原価率＝（材料＋包材＋廃棄ロス）÷税抜価格。判定は上限（\"&TEXT({TC},\"0%\")&\"、モンブランのみ例外\"&TEXT({P['mb_tgt']},\"0%\")&\"）を超えると『原価率超過』、価格が\"&TEXT({HOPE},\"#,##0\")&\"円を超えると『600円超』。\"",
         "※ 月間収支は、適正価格シートの販売構成比と販売数（高校10個×20日＋店舗前5個×30日＝月350個・想定）で計算。",
     ]):
         ws.cell(row=n + i, column=1, value=t).font = NOTE
@@ -658,7 +769,7 @@ PLAN_MONTHS = ["4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月",
 SCHOOL_DAYS = [18, 19, 21, 14, 3, 20, 21, 19, 15, 16, 19, 14]
 PLAN_HS = [10, 10, 10, 13, 13, 13, 16, 16, 16, 16, 16, 16]
 PLAN_ST = [7, 7, 7, 8, 8, 8, 11, 11, 11, 11, 11, 11]
-PHASE = ["第1段階：損益分岐点"] * 3 + ["第2段階：営業利益率10%"] * 3 + ["第3段階：営業利益率18%前後"] * 6
+PHASE = ["第1段階"] * 3 + ["第2段階（夏休みを含む）"] * 3 + ["第3段階"] * 6
 
 
 def build_sales_plan(wb, first, last, tot, MR, FEE, waste_ref):
@@ -715,10 +826,13 @@ def build_sales_plan(wb, first, last, tot, MR, FEE, waste_ref):
     ws.cell(row=t - 1, column=1, value="③ 月別の販売計画（3段階で販売数を増やす）").font = Font(name=FONT, size=11, bold=True)
     heads = ["月", "段階", "高校\n授業日数", "高校\n1日の目標", "高校\n月間販売数", "高校\n営業利益", "店舗前\n販売日数",
              "店舗前\n1日の目標", "店舗前\n月間販売数", "店舗前\n営業利益", "2台合計\n販売数", "2台合計\n売上（税抜）",
-             "2台合計\n営業利益", "累計\n営業利益"]
+             "2台合計\n営業利益", "累計\n営業利益", "参考：リース料\n全額の場合の\n営業利益", "参考：リース料\n全額の場合の\n営業利益率"]
     for i, h in enumerate(heads, start=1):
         sty(ws.cell(row=t, column=i, value=h), "head")
-    ws.row_dimensions[t].height = 34
+    ws.row_dimensions[t].height = 46
+    ws.column_dimensions["O"].width = 14
+    ws.column_dimensions["P"].width = 14
+    LEASE_REST = f"('自販機の条件'!$D${MR['lease']}-'自販機の条件'!$D${MR['lease_share']})"
     ws.column_dimensions["B"].width = 24
     r1 = t + 1
     global PLAN_ROW1
@@ -730,14 +844,15 @@ def build_sales_plan(wb, first, last, tot, MR, FEE, waste_ref):
                 (f"={DS}", "input", '0'), (PLAN_ST[k], "input", '0.0'), (f"=G{r}*H{r}", "calc", '#,##0'),
                 (f"=I{r}*{C_}-{FS}", "total", '#,##0;[Red]-#,##0'), (f"=E{r}+I{r}", "calc", '#,##0'),
                 (f"=K{r}*{P_}", "calc", '#,##0'), (f"=F{r}+J{r}", "key", '#,##0;[Red]-#,##0'),
-                (f"=M{r}" if k == 0 else f"=N{r - 1}+M{r}", "calc", '#,##0;[Red]-#,##0')]
+                (f"=M{r}" if k == 0 else f"=N{r - 1}+M{r}", "calc", '#,##0;[Red]-#,##0'),
+                (f"=M{r}-{LEASE_REST}", "calc", '#,##0;[Red]-#,##0'), (f"=IFERROR(O{r}/L{r},0)", "calc", '0.0%;[Red]-0.0%')]
         for c, (v, kind, fmt) in enumerate(vals, start=1):
             sty(ws.cell(row=r, column=c, value=v), kind, fmt, c in (13,))
     r2 = r1 + 11
     tr = r2 + 1
     sty(ws.cell(row=tr, column=1, value="年間合計"), "total", bold=True)
     sty(ws.cell(row=tr, column=2), "total")
-    for c in "CEFGIJKLM":
+    for c in "CEFGIJKLMO":
         ws[f"{c}{tr}"] = f"=SUM({c}{r1}:{c}{r2})"
         sty(ws[f"{c}{tr}"], "total", '#,##0;[Red]-#,##0', True)
     for c in "DH":
@@ -746,13 +861,14 @@ def build_sales_plan(wb, first, last, tot, MR, FEE, waste_ref):
     sty(ws[f"N{tr}"], "total", '#,##0;[Red]-#,##0', True)
     rr = tr + 1
     sty(ws.cell(row=rr, column=1, value="年間の営業利益率"), "total", bold=True)
-    for c, num, den in (("F", f"F{tr}", f"E{tr}*{P_}"), ("J", f"J{tr}", f"I{tr}*{P_}"), ("M", f"M{tr}", f"L{tr}")):
+    for c, num, den in (("F", f"F{tr}", f"E{tr}*{P_}"), ("J", f"J{tr}", f"I{tr}*{P_}"), ("M", f"M{tr}", f"L{tr}"), ("O", f"O{tr}", f"L{tr}")):
         ws[f"{c}{rr}"] = f"=IFERROR({num}/({den}),0)"
         sty(ws[f"{c}{rr}"], "total", '0.0%;[Red]-0.0%', True)
     ws[f"C{tr}"].number_format = '0'
     ws["B13"] = f"=C{tr}"
     sty(ws["B13"], "calc", '0')
-    ws.conditional_formatting.add(f"F{r1}:N{tr}", CellIsRule(operator="lessThan", formula=["0"], fill=FILL["warn"]))
+    ws.conditional_formatting.add(f"F{r1}:P{tr}", CellIsRule(operator="lessThan", formula=["0"], fill=FILL["warn"]))
+    ws.cell(row=rr + 1, column=1, value="※ 高校・店舗前の営業利益は、リース料のうち『自販機の負担割合』の分だけを固定費に入れた値です。右の2列（参考）は、リース料2台分の全額を自販機が負担した場合の値です。").font = NOTE
 
     # ④ メニュー別の限界利益
     q = rr + 3
@@ -1039,7 +1155,6 @@ def build_total_plan(wb, MR, TAX):
     for k in range(12):
         r = q1 + k
         vm = f"'販売数計画'!$K${PLAN_ROW1 + k}"
-        dm = f"(2*D{r})"
         dmo = f"({g('s_drink')}*D{r})"
         vals = [
             (PLAN_MONTHS[k], "sub", None), (phase_name[k], "calc", None), (f"={vm}", "calc", '#,##0'),
